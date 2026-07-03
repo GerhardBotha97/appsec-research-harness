@@ -1,0 +1,25 @@
+# Target output / engagement data (contains vulnerable code, PoCs, findings — not for sharing)
+TARGET-*/
+AUDIT-*/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Temporary files
+*.tmp
+*.bak
+*.swp
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+
+# Node (if any tooling added later)
+node_modules/
