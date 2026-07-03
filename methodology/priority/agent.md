@@ -62,26 +62,7 @@ For every patched vulnerability found in the codebase:
 
 ### Patch Bypass Analysis Example
 
-From the Gogs RCE-010 miss:
-
-```
-Original fix: CVE-2024-39932, CVE-2024-39933, CVE-2026-26194 added --end-of-options 
-to git-module library functions (CreateTag, Clone, etc.)
-
-Security boundary: git-module library wrapper functions
-
-Bypass paths found:
-1. internal/database/pull.go:282 — process.ExecDir calls git rebase with 
-   pr.BaseBranch (USER_CONTROLLED) but NO --end-of-options
-2. internal/database/pull.go:297 — process.ExecDir calls git checkout with
-   pr.BaseBranch (USER_CONTROLLED) but NO --end-of-options
-3. internal/database/pull.go:233 — process.ExecDir calls git clone -b with
-   pr.BaseBranch (USER_CONTROLLED) but NO --end-of-options
-
-These bypass ALL the git-module security fixes because they call process.ExecDir
-directly instead of using the git-module API.
-→ RCE-010: PR rebase --exec argument injection (CRITICAL)
-```
+A worked example (Gogs RCE-010: PR rebase `--exec` argument injection bypassing the `git-module` `--end-of-options` library fix) is documented in `LESSONS-LEARNED.md`. Use it as a reference for what a complete patch-bypass briefing should contain: the original fix, the security boundary, every enumerated bypass call site with file:line, and the resulting finding.
 
 ## Procedure
 

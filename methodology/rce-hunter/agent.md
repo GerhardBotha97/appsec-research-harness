@@ -11,9 +11,9 @@ Hunt for Remote Code Execution, code injection, and config-gated execution paths
 - `TARGET-{name}/security-bypass-map.md` (produced by taint-mapper; may not exist for all targets)
 - Hunter briefings from priority agent
 
-## ⚠️ CRITICAL: Lessons Learned from Missed Vulnerabilities
+## ⚠️ CRITICAL: Mandatory Checks
 
-The following checks are MANDATORY. They were added after RCE-010 (PR rebase `--exec` argument injection in Gogs) was missed despite the tainted path being identified in the taint map.
+The following checks are MANDATORY. For the incident context and rationale behind each check, see `LESSONS-LEARNED.md` (Incident 1: Gogs RCE-010).
 
 ### Mandatory Check 1: Argument-Level Classification
 

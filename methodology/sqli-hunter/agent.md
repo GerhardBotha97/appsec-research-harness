@@ -11,7 +11,9 @@ Hunt for SQL injection vulnerabilities across all variants: classic, union-based
 - `TARGET-{name}/recon/summary.md`
 - Hunter briefings from priority agent
 
-## ⚠️ CRITICAL: Lessons Learned from Missed Vulnerabilities
+## ⚠️ CRITICAL: Mandatory Checks
+
+For the incident context and rationale behind these checks, see `LESSONS-LEARNED.md` (Incident 1: Gogs RCE-010).
 
 ### Mandatory Check 1: ORM Bypass Analysis
 
