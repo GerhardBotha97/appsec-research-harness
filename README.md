@@ -15,7 +15,7 @@ The harness automates the full vulnerability research lifecycle:
 7. **Phase 3 — Vulnerability Hunting** (parallel): 13 class-specific hunters + crypto auditor
 8. **Phase 3.5 — Threat Modelling + Chain Exploitation**: Architecture-level risks (CORS, OAuth, rate-limit) + multi-step exploit chains
 9. **Phase 3.75 — Severity Scrutiny**: Reality-check severity, negative-space review of dismissed findings
-10. **Phase 4 — PoC Validation**: Foundry/Python POCs, anti-POCs for dismissed findings, reproducibility checks
+10. **Phase 4 — PoC Validation**: Python/Shell POCs, anti-POCs for dismissed findings, reproducibility checks
 11. **Phase 5 — Advisory Writing**: Consolidated report with remediation guidance, gap analysis, realism classification
 
 ## Agent Registry (23 agents)
