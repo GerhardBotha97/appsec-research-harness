@@ -1,12 +1,12 @@
 ---
 name: appsec-research
-description: Multi-agent application security research harness. Dispatches 23 specialist agents for recon, CVE correlation, taint mapping, prioritization, coverage auditing, per-class vulnerability hunting, threat modelling, chain exploitation, POC validation, and advisory writing.
+description: Multi-agent application security research harness. Dispatches 24 specialist agents for recon, CVE correlation, taint mapping, prioritization, coverage auditing, per-class vulnerability hunting, threat modelling, chain exploitation, gap closure, severity scrutiny, POC validation, and advisory writing.
 license: MIT
 compatibility: opencode
 metadata:
   audience: security-researchers
   workflow: application-security-research
-  agent-count: "23"
+  agent-count: "24"
   phases: "0-5"
 
 resources:
@@ -43,11 +43,12 @@ You are loading the application security research multi-agent harness. After loa
 | 3 | `crypto-auditor` | Hash misuse, encryption flaws, JWT, key management |
 | 3.5 | `threat-modeller` | Architecture-level risks: CORS, OAuth/OIDC, rate-limit, cross-service trust boundaries, third-party integrations, systemic design flaws |
 | 3.5 | `chain-exploiter` | Validate attack chains, discover missed chains |
+| 3.6 | `gap-closer` | Second-pass taint mapping of untraced entry points, WEAK dismissal verification, coverage gap investigation, exhaustive sink enumeration |
 | 3.75 | `severity-scrutineer` | Re-examines findings' severity based on realistic exploitation conditions, environmental mitigators, and CVSS accuracy |
 | 4 | `poc-validator` | POC development, validation, environment parity check |
 | 5 | `advisory-writer` | Advisory writing with realism classification, gap analysis |
 
-23 specialist agents total.
+24 specialist agents total.
 
 ### How to Use
 
@@ -72,6 +73,7 @@ You are loading the application security research multi-agent harness. After loa
 2.6 `coverage-auditor` → Cross-reference taint paths against hunter assignments, verify every dismissed finding, flag gaps
 3. (parallel) All `*-hunter` agents + `deserialization-hunter` + `crypto-auditor` → Per-class findings (with realism filter)
 3.5 `threat-modeller` → Architecture-level risks: CORS, OAuth/OIDC, rate-limit, cross-service trust boundaries, third-party integrations, systemic design flaws. `chain-exploiter` → Multi-step exploit chains, missed single-point vulns exposed by chain analysis
+3.6 `gap-closer` → Second-pass taint mapping of untraced entry points, WEAK dismissal verification, coverage gap investigation, exhaustive sink enumeration for dominant vuln class
 3.75 `severity-scrutineer` → Reality-check severity and CVSS ratings, correct inflation, catch deflation, factor in environmental mitigators, **negative-space review of dismissed findings**
 4. `poc-validator` → POC development, validation, environment parity check, **anti-POC for dismissed findings**
 5. `advisory-writer` → Advisory writing with realism classification, gap analysis

@@ -153,6 +153,21 @@ Dispatch `threat-modeller` then `chain-exploiter` to:
 - **Gap identification**: Cross-reference raw taint maps against hunter findings to find unassigned or incorrectly dismissed paths
 - Produce `TARGET-{name}/findings/threat-model.md` (architecture-level risks: CORS, OAuth, rate-limit, trust boundaries) and `TARGET-{name}/findings/chain-exploits.md` (validated multi-step exploit chains)
 
+### Phase 3.6: Gap Closure
+
+Dispatch `gap-closer` to close coverage gaps identified by the coverage auditor (Phase 2.6) and the threat modeller (Phase 3.5). This is a second-pass agent that:
+
+- **Builds the recon inventory delta** — compares the recon's full entry point inventory (special pages, API modules, REST endpoints, article actions) against the taint maps' actually-traced paths to identify the untraced long tail
+- **Second-pass taint maps** untraced Priority 1 (write-mode, auth-affecting, file ops, unserialize, mail, redirect) and Priority 2 (read modules with params → SQL/HTML/cache) entry points
+- **Verifies WEAK dismissals** — independently reads source for every taint path dismissed as "LOW realism" without hunter verification, and confirms or refutes the safety claim
+- **Investigates uninvestigated coverage gaps** — for every coverage gap flagged by the coverage auditor that was never fully investigated by a hunter (e.g., mail header injection, privacy leaks with no dedicated hunter)
+- **Exhaustive sink enumeration** — for the target's dominant vulnerability class (from prior-art.md CVE distribution), grep ALL call sites of the key sink (e.g., for MediaWiki: all `OutputPage::addHTML()`, all `Html::rawElement()`, all `Message::rawParams()`) and check each for user-influenced unescaped input
+- Appends new taint paths to existing taint map files (do not overwrite first-pass content)
+- Writes new findings in the standard finding format
+- Produce `TARGET-{name}/findings/gap-closure.md`
+
+**Gate**: All COVERAGE_GAP and WEAK_DISMISSAL entries from the coverage audit must be investigated. The recon inventory delta must be computed and documented. New High/Critical findings must be flagged for PoC validation in Phase 4.
+
 ### Phase 3.75: Severity Scrutiny
 
 Dispatch `severity-scrutineer` to:
@@ -164,7 +179,7 @@ Dispatch `severity-scrutineer` to:
 
 ### Phase 4: PoC Validation
 
-Dispatch `poc-validator` for all High/Critical findings to:
+Dispatch `poc-validator` for all High/Critical findings (including any new findings from Phase 3.6 gap closure) to:
 - Write Python/Shell POC scripts that reproduce each vulnerability
 - Validate PoCs in Docker environment if available
 - **MUST execute PoCs — POCs are NOT validated until they actually demonstrate the vulnerability**
@@ -177,7 +192,7 @@ Dispatch `poc-validator` for all High/Critical findings to:
 ### Phase 5: Advisory Writing
 
 Dispatch `advisory-writer` to:
-- Combine all findings into a cohesive report
+- Combine all findings (first-pass hunters + gap closure) into a cohesive report
 - Attach POC code and reproduction steps
 - Write remediation guidance with specific code changes
 - Perform gap analysis (what wasn't checked, what needs manual review)

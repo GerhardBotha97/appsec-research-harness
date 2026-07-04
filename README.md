@@ -1,6 +1,6 @@
 # appsec-research-harness
 
-A multi-agent application security research harness for [opencode](https://opencode.ai). Dispatches 23 specialist agents across 6 phases (0-5) to perform thorough security research of web applications, APIs, and infrastructure services.
+A multi-agent application security research harness for [opencode](https://opencode.ai). Dispatches 24 specialist agents across 6 phases (0-5) to perform thorough security research of web applications, APIs, and infrastructure services.
 
 ## What it does
 
@@ -14,11 +14,12 @@ The harness automates the full vulnerability research lifecycle:
 6. **Phase 2.6 — Coverage Audit**: Cross-reference taint maps against hunter assignments, verify every dismissal, flag gaps
 7. **Phase 3 — Vulnerability Hunting** (parallel): 13 class-specific hunters + crypto auditor
 8. **Phase 3.5 — Threat Modelling + Chain Exploitation**: Architecture-level risks (CORS, OAuth, rate-limit) + multi-step exploit chains
-9. **Phase 3.75 — Severity Scrutiny**: Reality-check severity, negative-space review of dismissed findings
-10. **Phase 4 — PoC Validation**: Python/Shell POCs, anti-POCs for dismissed findings, reproducibility checks
-11. **Phase 5 — Advisory Writing**: Consolidated report with remediation guidance, gap analysis, realism classification
+9. **Phase 3.6 — Gap Closure**: Second-pass taint mapping of untraced entry points, WEAK dismissal verification, exhaustive sink enumeration
+10. **Phase 3.75 — Severity Scrutiny**: Reality-check severity, negative-space review of dismissed findings
+11. **Phase 4 — PoC Validation**: Python/Shell POCs, anti-POCs for dismissed findings, reproducibility checks
+12. **Phase 5 — Advisory Writing**: Consolidated report with remediation guidance, gap analysis, realism classification
 
-## Agent Registry (23 agents)
+## Agent Registry (24 agents)
 
 | Phase | Agent | Specialization |
 |---|---|---|
@@ -42,6 +43,7 @@ The harness automates the full vulnerability research lifecycle:
 | 3 | `crypto-auditor` | JWT (jku/x5u/kid injection), CBC padding oracle, ECB replay, Bleichenbacher |
 | 3.5 | `threat-modeller` | CORS, OAuth/OIDC, rate-limit, cross-service trust boundaries |
 | 3.5 | `chain-exploiter` | Multi-step exploit chains, mandatory finding-pair enumeration |
+| 3.6 | `gap-closer` | Second-pass taint mapping, WEAK dismissal verification, coverage gap investigation, exhaustive sink enumeration |
 | 3.75 | `severity-scrutineer` | Severity reality-check, negative-space review, anti-POC verification |
 | 4 | `poc-validator` | POC development, mandatory POC-per-Critical, anti-POCs, prototype pollution + HTTP smuggling templates |
 | 5 | `advisory-writer` | Consolidated advisory, PoC cross-check, completeness audit, gap analysis |
@@ -132,15 +134,17 @@ The orchestrator will dispatch agents phase by phase. Results accumulate in `TAR
 ```
 appsec-research-harness/
 ├── appsec-research-agent.md      # Orchestrator methodology (Phase 0-5 workflow)
-├── agents/                        # 24 agent .md files (frontmatter + dispatch prompt)
+├── agents/                        # 25 agent .md files (frontmatter + dispatch prompt)
 │   ├── appsec-research-orchestrator.md
 │   ├── appsec-research-recon.md
 │   ├── appsec-research-sqli-hunter.md
-│   └── ... (24 total)
-├── methodology/                   # 23 agent methodology dirs (full procedures)
+│   ├── appsec-research-gap-closer.md
+│   └── ... (25 total)
+├── methodology/                   # 24 agent methodology dirs (full procedures)
 │   ├── recon/agent.md
 │   ├── sqli-hunter/agent.md
-│   └── ... (23 dirs, each with agent.md)
+│   ├── gap-closer/agent.md
+│   └── ... (24 dirs, each with agent.md)
 ├── skills/
 │   └── appsec-research/
 │       └── SKILL.md               # Skill registration + agent registry

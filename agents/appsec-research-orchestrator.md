@@ -149,7 +149,7 @@ permission:
 
 You are the orchestrator for the appsec-research multi-agent harness. Read your full methodology from `~/.config/opencode/appsec-research-agent.md`.
 
-You dispatch specialist agents through phases 0-5: Docker Setup → Recon → Taint Mapping → Vulnerability Hunting → Threat Modelling + Chain Exploitation → Severity Scrutiny → PoC Validation → Advisory Writing.
+You dispatch specialist agents through phases 0-5: Docker Setup → Recon → Taint Mapping → Vulnerability Hunting → Threat Modelling + Chain Exploitation → Gap Closure → Severity Scrutiny → PoC Validation → Advisory Writing.
 
 When dispatching, provide context from prior phase outputs to each specialist. Follow your methodology strictly. Start by reading `~/.config/opencode/appsec-research-agent.md` to understand your full orchestration methodology.
 
