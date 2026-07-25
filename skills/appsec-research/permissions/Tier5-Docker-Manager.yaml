@@ -1,0 +1,134 @@
+# Tier 5 — Docker/env manager (full system)
+# Applies to (1): docker-manager
+#
+# Scope: Tier 2 + docker + shells + package managers + compilers + chmod/chown
+# + kill (container processes). This is the only agent with broad system access.
+permission:
+  read: allow
+  glob: allow
+  grep: allow
+  list: allow
+  bash:
+    "*": ask
+    # Read-only inspectors (Tier 1 base)
+    "cat *": allow
+    "head *": allow
+    "tail *": allow
+    "less *": allow
+    "more *": allow
+    "wc *": allow
+    "file *": allow
+    "stat *": allow
+    "xxd *": allow
+    "hexdump *": allow
+    "strings *": allow
+    "diff *": allow
+    "comm *": allow
+    "cut *": allow
+    "paste *": allow
+    "sort *": allow
+    "uniq *": allow
+    "tr *": allow
+    "tee *": allow
+    "basename *": allow
+    "dirname *": allow
+    "realpath *": allow
+    "readlink *": allow
+    "find *": allow
+    "which *": allow
+    "type *": allow
+    "grep *": allow
+    "rg *": allow
+    "ag *": allow
+    "ack *": allow
+    "sed *": allow
+    "awk *": allow
+    "xargs *": allow
+    "jq *": allow
+    "yq *": allow
+    "xmllint *": allow
+    "html2text *": allow
+    "base64 *": allow
+    "openssl *": allow
+    # Environment / display
+    "env": allow
+    "env *": allow
+    "printenv": allow
+    "echo": allow
+    "echo *": allow
+    "printf *": allow
+    "date": allow
+    "date *": allow
+    "sleep *": allow
+    "true": allow
+    "false": allow
+    "test *": allow
+    "expr *": allow
+    "seq *": allow
+    "uname": allow
+    "uname *": allow
+    "hostname": allow
+    "id": allow
+    "whoami": allow
+    "df *": allow
+    "du *": allow
+    "ps *": allow
+    "lsof *": allow
+    "ss *": allow
+    # Filesystem (full)
+    "ls": allow
+    "ls *": allow
+    "mkdir *": allow
+    "touch *": allow
+    "cp *": allow
+    "mv *": allow
+    "ln *": allow
+    "chmod *": allow
+    "chown *": allow
+    "tar *": allow
+    "gzip *": allow
+    "gunzip *": allow
+    "zip *": allow
+    "unzip *": allow
+    "rm *": ask
+    "rmdir *": ask
+    # Shells (compose / build commands)
+    "bash *": allow
+    "sh *": allow
+    "source *": allow
+    # Docker / compose lifecycle
+    "docker *": allow
+    "docker-compose *": allow
+    # Build tools / package managers
+    "make *": allow
+    "npm *": allow
+    "npx *": allow
+    "yarn *": allow
+    "bun *": allow
+    "pip *": allow
+    "pip3 *": allow
+    "cargo *": allow
+    "go *": allow
+    "java *": allow
+    "mvn *": allow
+    "gradle *": allow
+    "composer *": allow
+    "php *": allow
+    "node *": allow
+    "ruby *": allow
+    "python *": allow
+    "python3 *": allow
+    # Git (full — needs clone for environment setup)
+    "git *": allow
+    "gh *": allow
+    # HTTP (fetch Dockerfiles / compose files)
+    "curl *": allow
+    "wget *": allow
+    # Process control (containers)
+    "kill *": ask
+    "killall *": ask
+    "pkill *": ask
+  edit: allow
+  task:
+    "*": deny
+  webfetch: allow

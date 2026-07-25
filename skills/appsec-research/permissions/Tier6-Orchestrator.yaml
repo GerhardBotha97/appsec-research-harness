@@ -1,0 +1,69 @@
+# Tier 6 — Orchestrator (dispatch + light bash)
+# Applies to (1): orchestrator
+#
+# Scope: read + minimal bash (ls/cat/head/tail/mkdir/python3 for saturation
+# script + git status/diff) + task dispatch to appsec-research-*.
+# Does not hunt, does not edit source, does not network.
+permission:
+  read: allow
+  glob: allow
+  grep: allow
+  list: allow
+  bash:
+    "*": ask
+    # Minimal inspectors
+    "cat *": allow
+    "head *": allow
+    "tail *": allow
+    "less *": allow
+    "more *": allow
+    "wc *": allow
+    "file *": allow
+    "stat *": allow
+    "diff *": allow
+    "comm *": allow
+    "cut *": allow
+    "sort *": allow
+    "uniq *": allow
+    "find *": allow
+    "which *": allow
+    "grep *": allow
+    "rg *": allow
+    "ag *": allow
+    "ack *": allow
+    "jq *": allow
+    "yq *": allow
+    # Environment / display
+    "env": allow
+    "printenv": allow
+    "echo": allow
+    "echo *": allow
+    "printf *": allow
+    "date": allow
+    "date *": allow
+    "true": allow
+    "false": allow
+    "test *": allow
+    "uname": allow
+    "hostname": allow
+    "id": allow
+    "whoami": allow
+    # Minimal filesystem
+    "ls": allow
+    "ls *": allow
+    "mkdir *": allow
+    "touch *": allow
+    # Saturation script + reports
+    "python3 *": allow
+    # Git (status/diff only — orchestrator doesn't hunt or commit)
+    "git status": allow
+    "git status *": allow
+    "git log *": allow
+    "git show *": allow
+    "git diff *": allow
+    "git rev-parse *": allow
+  edit: allow
+  task:
+    "*": deny
+    "appsec-research-*": allow
+  webfetch: deny

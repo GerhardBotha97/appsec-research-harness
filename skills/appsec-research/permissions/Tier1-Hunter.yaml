@@ -1,0 +1,118 @@
+# Tier 1 — Hunter (read-only code analysis)
+# Applies to (13): sqli, rce, ssrf, lfi, ssti, deserialization, file-upload,
+# xss-csrf, xxe, auth-bypass, business-logic, race-condition, crypto-auditor
+#
+# Scope: read source, grep, run python3 for ad-hoc parsing, write findings/
+# No network, no docker, no package managers, no shells, no destructive fs ops.
+permission:
+  read: allow
+  glob: allow
+  grep: allow
+  list: allow
+  bash:
+    "*": ask
+    # Read-only inspectors
+    "cat *": allow
+    "head *": allow
+    "tail *": allow
+    "less *": allow
+    "more *": allow
+    "wc *": allow
+    "file *": allow
+    "stat *": allow
+    "xxd *": allow
+    "hexdump *": allow
+    "strings *": allow
+    "diff *": allow
+    "comm *": allow
+    "cut *": allow
+    "paste *": allow
+    "sort *": allow
+    "uniq *": allow
+    "tr *": allow
+    "tee *": allow
+    "rev *": allow
+    "fold *": allow
+    "basename *": allow
+    "dirname *": allow
+    "realpath *": allow
+    "readlink *": allow
+    "find *": allow
+    "locate *": allow
+    "which *": allow
+    "type *": allow
+    "grep *": allow
+    "rg *": allow
+    "ag *": allow
+    "ack *": allow
+    "sed *": allow
+    "awk *": allow
+    "gawk *": allow
+    "perl *": allow
+    "xargs *": allow
+    "jq *": allow
+    "yq *": allow
+    "xmllint *": allow
+    "html2text *": allow
+    "base64 *": allow
+    "openssl *": allow
+    # Environment / display
+    "env": allow
+    "env *": allow
+    "printenv": allow
+    "echo": allow
+    "echo *": allow
+    "printf *": allow
+    "date": allow
+    "date *": allow
+    "true": allow
+    "false": allow
+    "test *": allow
+    "expr *": allow
+    "seq *": allow
+    "uname": allow
+    "uname *": allow
+    "hostname": allow
+    "id": allow
+    "whoami": allow
+    "df *": allow
+    "du *": allow
+    "ps *": allow
+    "lsof *": allow
+    "ss *": allow
+    # Filesystem (write limited to findings/ via edit tool; bash ops for staging)
+    "ls": allow
+    "ls *": allow
+    "mkdir *": allow
+    "touch *": allow
+    "cp *": allow
+    "ln *": allow
+    "chmod *": allow
+    "tar *": allow
+    "gzip *": allow
+    "gunzip *": allow
+    "zip *": allow
+    "unzip *": allow
+    # Analysis tools
+    "python3 *": allow
+    "python *": allow
+    # Git (read-only ops)
+    "git log *": allow
+    "git show *": allow
+    "git diff *": allow
+    "git blame *": allow
+    "git grep *": allow
+    "git status": allow
+    "git status *": allow
+    "git branch": allow
+    "git branch *": allow
+    "git tag": allow
+    "git tag *": allow
+    "git remote": allow
+    "git remote *": allow
+    "git config --get *": allow
+    "git rev-parse *": allow
+  edit: allow
+  task:
+    "*": deny
+  webfetch: deny

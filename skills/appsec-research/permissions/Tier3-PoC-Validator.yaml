@@ -1,0 +1,120 @@
+# Tier 3 — PoC validator (read + write + execute)
+# Applies to (1): poc-validator
+#
+# Scope: Tier 2 + python (exec) + HTTP clients + netcat + docker exec + chmod.
+# No nmap (no port scanning — PoCs target known endpoints), no ssh/scp,
+# no package managers (image built by docker-manager).
+permission:
+  read: allow
+  glob: allow
+  grep: allow
+  list: allow
+  bash:
+    "*": ask
+    # Read-only inspectors (Tier 1 base)
+    "cat *": allow
+    "head *": allow
+    "tail *": allow
+    "less *": allow
+    "more *": allow
+    "wc *": allow
+    "file *": allow
+    "stat *": allow
+    "xxd *": allow
+    "hexdump *": allow
+    "strings *": allow
+    "diff *": allow
+    "comm *": allow
+    "cut *": allow
+    "paste *": allow
+    "sort *": allow
+    "uniq *": allow
+    "tr *": allow
+    "tee *": allow
+    "basename *": allow
+    "dirname *": allow
+    "realpath *": allow
+    "readlink *": allow
+    "find *": allow
+    "which *": allow
+    "type *": allow
+    "grep *": allow
+    "rg *": allow
+    "ag *": allow
+    "ack *": allow
+    "sed *": allow
+    "awk *": allow
+    "xargs *": allow
+    "jq *": allow
+    "yq *": allow
+    "xmllint *": allow
+    "html2text *": allow
+    "base64 *": allow
+    "openssl *": allow
+    # Environment / display
+    "env": allow
+    "env *": allow
+    "printenv": allow
+    "echo": allow
+    "echo *": allow
+    "printf *": allow
+    "date": allow
+    "date *": allow
+    "sleep *": allow
+    "true": allow
+    "false": allow
+    "test *": allow
+    "expr *": allow
+    "seq *": allow
+    "uname": allow
+    "hostname": allow
+    "id": allow
+    "whoami": allow
+    "ps *": allow
+    "lsof *": allow
+    "ss *": allow
+    # Filesystem (full write)
+    "ls": allow
+    "ls *": allow
+    "mkdir *": allow
+    "touch *": allow
+    "cp *": allow
+    "mv *": allow
+    "ln *": allow
+    "chmod *": allow
+    "tar *": allow
+    "gzip *": allow
+    "gunzip *": allow
+    "zip *": allow
+    "unzip *": allow
+    # Execution (PoC runs)
+    "python3 *": allow
+    "python *": allow
+    # HTTP clients (for endpoint PoCs)
+    "curl *": allow
+    "wget *": allow
+    "httpx *": allow
+    "httpie *": allow
+    # Raw socket PoCs
+    "nc *": allow
+    "ncat *": allow
+    "socat *": allow
+    # Container access (exec into running services)
+    "docker exec *": allow
+    "docker ps": allow
+    "docker ps *": allow
+    "docker inspect *": allow
+    "docker logs *": allow
+    "docker run *": allow
+    # Git (read-only ops)
+    "git log *": allow
+    "git show *": allow
+    "git diff *": allow
+    "git blame *": allow
+    "git grep *": allow
+    "git status": allow
+    "git status *": allow
+  edit: allow
+  task:
+    "*": deny
+  webfetch: deny
