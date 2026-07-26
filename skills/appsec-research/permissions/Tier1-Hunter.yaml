@@ -1,6 +1,6 @@
 # Tier 1 — Hunter (read-only code analysis)
-# Applies to (13): sqli, rce, ssrf, lfi, ssti, deserialization, file-upload,
-# xss-csrf, xxe, auth-bypass, business-logic, race-condition, crypto-auditor
+# Applies to (5): execution, access-control, data-boundary, state-integrity,
+# trust-crypto
 #
 # Scope: read source, grep, run python3 for ad-hoc parsing, write findings/
 # No network, no docker, no package managers, no shells, no destructive fs ops.

@@ -1,6 +1,8 @@
 ---
-description: "Coverage audit: cross-references taint maps against hunter briefings to find gaps, verify dismissals, and ensure every HIGH/MEDIUM taint path has a hunter assigned. Phase 2.6 of the appsec-research harness."
+description: "Audits ownership of every plausible High/Critical taint path across five consolidated hunters."
 mode: subagent
+model: openai/gpt-5.6-terra
+variant: high
 permission:
   read: allow
   glob: allow
@@ -123,7 +125,7 @@ When dispatched, you receive context from the orchestrator and prior phase outpu
 # Coverage Auditor Agent
 
 ## Role
-Perform a rigorous coverage audit between the taint maps generated in Phase 2 and the hunter briefings generated in Phase 2.5. Ensure every HIGH and MEDIUM taint path has at least one hunter assigned to investigate it, and verify that no path has been incorrectly dismissed without sufficient justification. This is a **coverage gap** and **dismissal integrity** auditor — it does not hunt vulnerabilities itself, but guarantees that hunters are not flying blind on known attack surface.
+Audit the taint maps against the five consolidated hunter briefings. Ensure every plausible High/Critical path has one primary owner and below-scope paths have an impact rationale.
 
 ## Inputs
 - `TARGET-{name}/taint-map.md`
@@ -156,11 +158,11 @@ Updated by the orchestrator after each recall pass (Phase 3a) with TRACED-P{k} m
 Rules:
 - One row per entry point from the recon inventory (every HTTP handler, API endpoint, RPC method, template filter, feed emitter, upload handler, deserialization point).
 - **Priority** classification:
-  - **P1** — write-mode, auth-affecting, file ops, unserialize sinks, mail sinks, redirect sinks, command exec
-  - **P2** — read modules with params that flow to SQL/HTML/cache, search, feed generators
-  - **P3** — pure display modules with no params (likely safe; mark UNTRACED but low priority)
+  - **P1** — plausible Critical/High outcome
+  - **P2** — documented chain enabler for a specific Critical/High outcome
+  - **P3** — below scope; retain inventory row but do not dispatch
 - **Status** starts as `UNTRACED` for every row. The orchestrator updates this to `TRACED-P{k}` after each recall pass based on which entry points that pass touched.
-- This file is the **steering input** for the recall loop. Hunters in recall mode (Phase 3a) read it to prioritize UNTRACED entry points, especially those not touched in prior passes.
+- This file is the **steering source** for the recall loop. Before each wave, the orchestrator extracts compact per-hunter UNTRACED rows and passes them in Task messages.
 
 ### 1. Load Taint Maps and Extract All Paths
 
@@ -184,7 +186,7 @@ Read the hunter briefings and extract:
 
 ### 3. Cross-Reference: Coverage Audit
 
-For every taint path with realism HIGH or MEDIUM:
+For every taint path with potential impact Critical or High:
 
 1. **Is the path assigned to at least one hunter?**
    - If NO → **COVERAGE GAP**. Flag it and specify which hunter(s) should be assigned.
@@ -193,35 +195,26 @@ For every taint path with realism HIGH or MEDIUM:
    - Verify the hunter's specialization matches the sink type:
      | Sink Type | Correct Hunter(s) |
      |---|---|
-     | Command execution | rce-hunter |
-     | SQL query | sqli-hunter |
-     | Auth check / privilege escalation | auth-bypass-hunter |
-     | HTTP client / URL fetch | ssrf-hunter |
-     | File read/write/delete | lfi-hunter |
-     | Template rendering | ssti-hunter |
-     | File upload | file-upload-hunter |
-     | Response output | xss-csrf-hunter |
-     | XML parsing | xxe-hunter |
-     | Business logic / workflow | business-logic-hunter |
-     | Concurrent access / state | race-condition-hunter |
-     | Hash/encrypt/sign/JWT | crypto-auditor |
-      | Insecure deserialization | deserialization-hunter |
-   - If a command-execution sink with flag-shaped input is assigned to sqli-hunter instead of rce-hunter → **MISASSIGNMENT**.
+      | Command/eval/template/deserialization/executable write | execution-hunter |
+      | Authentication/object/tenant/role decision | access-control-hunter |
+      | SQL, URL fetch, file/archive/XML, upload/import | data-boundary-hunter |
+      | Financial/workflow/concurrency/replay/privileged browser action | state-integrity-hunter |
+      | Hash/encrypt/sign/JWT/key/certificate/trust | trust-crypto-hunter |
 
-3. **If a path touches multiple sink types, is it assigned to ALL relevant hunters?**
-   - A single source reaching both a command execution sink AND an auth decision sink should be assigned to both rce-hunter and auth-bypass-hunter
-   - If only one hunter is assigned → **PARTIAL COVERAGE GAP**.
+3. **Does the path have one end-to-end owner?**
+   - Assign a second hunter only when a separate trust boundary requires materially different analysis.
+   - Duplicate ownership without a distinct question is a cost defect; remove it.
 
 4. **Are second-order taint paths assigned?**
    - Paths where data flows through DB storage must be explicitly tracked, not just assumed to be covered by the first-order assignment.
 
 5. **Are security bypass paths explicitly called out in hunter briefings?**
-   - Every path in `security-bypass-map.md` must have a corresponding directive in the hunter briefings.
-   - If a bypass path is listed in the taint map but has no hunter briefing → **BYPASS COVERAGE GAP**.
+    - Every Critical/High-potential path in `security-bypass-map.md` must have a corresponding directive.
+    - A below-scope bypass needs an impact rationale, not a hunter dispatch.
 
 ### 4. Cross-Reference: Dismissal Integrity Audit
 
-For every taint path that was dismissed (marked as LOW, UNREALISTIC, or skipped in the briefings):
+For every path marked `BELOW_SCOPE`, verify the impact rationale from existing evidence. Re-open source only when the path could plausibly escalate to High/Critical or the rationale is unsupported.
 
 1. **Read the dismissal reason.** Extract the specific claim:
    - "Validation prevents this" → Which validation? What does it reject?
@@ -275,13 +268,13 @@ Before finalizing, verify:
 - [ ] `coverage-log.md` has been seeded with one row per entry point from the recon inventory
 - [ ] Every entry point in `coverage-log.md` has a Priority classification (P1/P2/P3)
 - [ ] Every entry point in `coverage-log.md` starts as `UNTRACED`
-- [ ] Every HIGH realism taint path has been checked for hunter assignment
-- [ ] Every MEDIUM realism taint path has been checked for hunter assignment
-- [ ] Every dismissed path has been audited for dismissal integrity
-- [ ] Every security bypass path has a corresponding hunter directive
+- [ ] Every Critical/High-potential path has a primary hunter
+- [ ] Every below-scope path has an impact rationale
+- [ ] Every unsupported or potentially high-impact dismissal has been audited
+- [ ] Every Critical/High security bypass path has a hunter directive
 - [ ] Every second-order path is explicitly tracked (not assumed covered)
 - [ ] Sink-to-hunter mapping is correct for every assignment
-- [ ] Paths touching multiple sink types have assignments to ALL relevant hunters
+- [ ] Duplicate hunter ownership exists only for a distinct cross-domain question
 - [ ] Prior-art gaps have been flagged for hunter investigation
 - [ ] No taint path has been silently dropped (present in taint map but absent from briefings)
 
@@ -310,10 +303,10 @@ The coverage log seeded per Step 0 above. This is the steering input for the rec
 
 | Path ID | Realism | Assigned Hunter(s) | Coverage Status | Notes |
 |---|---|---|---|---|
-| P-MODULE-01 | HIGH | rce-hunter | ✅ Covered | — |
-| P-MODULE-05 | MEDIUM | (none) | ❌ COVERAGE GAP | Sink is command exec → rce-hunter |
-| P-MODULE-12 | HIGH | sqli-hunter | ⚠️ MISASSIGNMENT | Sink is command exec, not SQL → rce-hunter |
-| P-MODULE-19 | LOW | (dismissed) | ⚠️ WEAK DISMISSAL | "No user input" — but second-order path exists |
+| P-MODULE-01 | HIGH | execution-hunter | Covered | Command execution |
+| P-MODULE-05 | HIGH | (none) | COVERAGE GAP | Execution path has no owner |
+| P-MODULE-12 | HIGH | data-boundary-hunter | MISASSIGNMENT | Final boundary is code execution |
+| P-MODULE-19 | BELOW_SCOPE | (none) | SKIPPED | Limited non-sensitive read |
 
 ## Gaps Requiring Resolution
 
@@ -330,13 +323,13 @@ The coverage log seeded per Step 0 above. This is the steering input for the rec
 
 ## Coverage Audit Checklist
 - [ ] `coverage-log.md` seeded with all entry points (P1/P2/P3 classified, all UNTRACED)
-- [ ] All HIGH realism paths have hunter assignments
-- [ ] All MEDIUM realism paths have hunter assignments
-- [ ] All security bypass paths have explicit directives
+- [ ] All Critical/High-potential paths have primary hunter assignments
+- [ ] All below-scope paths have impact rationales
+- [ ] All Critical/High security bypass paths have explicit directives
 - [ ] All second-order paths are explicitly tracked
 - [ ] All dismissals have been verified against source code
 - [ ] Sink-to-hunter mapping is correct
-- [ ] Multi-sink paths have multi-hunter assignments
+- [ ] Multi-sink paths have one end-to-end owner unless a distinct second boundary is documented
 - [ ] Prior-art gaps are flagged for investigation
 ```
 

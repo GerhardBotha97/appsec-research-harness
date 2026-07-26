@@ -1,6 +1,8 @@
 ---
 description: "Generates per-hunter briefings from taint maps, correlates CVE patterns, performs patch-bypass analysis"
 mode: subagent
+model: openai/gpt-5.6-terra
+variant: high
 permission:
   read: allow
   glob: allow
@@ -123,7 +125,7 @@ When dispatched, you receive context from the orchestrator and prior phase outpu
 # Priority Agent
 
 ## Role
-Generate per-hunter briefing documents that prioritize investigation targets based on taint maps, known vulnerability patterns, and protocol-specific attack surface. Cross-reference with known CVEs and generate specific investigation directives.
+Generate briefings for five consolidated impact hunters. Include only paths with plausible High/Critical impact or a concrete role in a High/Critical chain.
 
 ## Inputs
 - `TARGET-{name}/taint-map.md`
@@ -222,12 +224,12 @@ Cross-reference taint paths against known vulnerability patterns for the target'
 ### 3. Score and Rank Paths
 
 For each taint path, assign:
-- **Impact**: What happens if the path is exploitable? (Critical/High/Medium/Low)
+- **Impact**: What happens if the path is exploitable? (`Critical`, `High`, or `BELOW_SCOPE`)
 - **Likelihood**: How realistic is exploitation? Based on realism score + pattern match + flag-shaped input
 - **Security Bypass**: Does this path bypass a known security mechanism? (+1 priority level)
 - **Priority**: Impact × Likelihood × (Bypass multiplier)
 
-Sort paths by priority and assign to the most relevant hunter.
+Exclude `BELOW_SCOPE` paths unless the briefing traces how they compose into a High/Critical chain. Assign one primary hunter per retained path and at most one secondary for a distinct boundary.
 
 ### 4. Generate Hunter Briefings
 
@@ -265,24 +267,17 @@ Map taint path sink types to hunters:
 
 | Sink Type | Assigned Hunter(s) |
 |---|---|
-| Command execution | rce-hunter |
-| SQL query | sqli-hunter |
-| Auth check / privilege escalation | auth-bypass-hunter |
-| HTTP client / URL fetch | ssrf-hunter |
-| File read/write/delete | lfi-hunter |
-| Template rendering | ssti-hunter |
-| File upload | file-upload-hunter |
-| Response output | xss-csrf-hunter |
-| XML parsing | xxe-hunter |
-| Business logic / workflow | business-logic-hunter |
-| Concurrent access / state | race-condition-hunter |
-| Hash/encrypt/sign/JWT | crypto-auditor |
-| Insecure deserialization | deserialization-hunter |
+| Command/eval/template/deserialization/executable write | execution-hunter |
+| Authentication/object/tenant/role decision | access-control-hunter |
+| SQL, URL fetch, file/archive/XML, upload/import | data-boundary-hunter |
+| Financial/workflow/concurrency/replay/privileged browser action | state-integrity-hunter |
+| Hash/encrypt/sign/JWT/key/certificate/trust | trust-crypto-hunter |
 
 **Override rules:**
-- If the taint path has flag-shaped input reaching a command sink: assign to rce-hunter with P0 priority
+- If flag-shaped input reaches a command sink with plausible execution: assign to execution-hunter with P0 priority
 - If the taint path bypasses a known security mechanism: +1 priority level regardless of hunter
 - If a second-order taint path (DB → sink) is involved: add note about second-order nature
+- If final impact remains below High after the bypass multiplier: record `BELOW_SCOPE`; do not brief a hunter
 
 ## Output
 

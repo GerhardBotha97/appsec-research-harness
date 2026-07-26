@@ -1,6 +1,8 @@
 ---
 description: "Taint analysis: enumerates sources, sinks, traces taint paths, maps config gates"
 mode: subagent
+model: openai/gpt-5.6-sol
+variant: high
 permission:
   read: allow
   glob: allow
@@ -160,9 +162,11 @@ Build an exhaustive map of how user-controlled data flows through the applicatio
 - **LOW**: Source is indirectly controllable (requires admin, specific configuration, or multi-step)
 - **UNREALISTIC**: Source is theoretical but practically uncontrollable
 
+**Potential Impact**: `CRITICAL`, `HIGH`, or `BELOW_SCOPE`. High/Critical includes host compromise, auth bypass/account takeover/privilege escalation, mass sensitive-data or arbitrary-file compromise, internal control-plane compromise, material financial/state corruption, practical token/signature/key compromise, or reliable unauthenticated systemic outage. A lower-impact primitive is retained only when linked to a concrete High/Critical chain.
+
 ## ⚠️ CRITICAL: Mandatory Propagation Tracing
 
-**This is the most important methodological requirement.** For EVERY source-sink pair identified, you MUST trace the complete data flow including:
+Perform full propagation tracing for every `CRITICAL`/`HIGH` potential path and concrete chain-enabler. Keep other source/sink combinations in a compact inventory with a one-line `BELOW_SCOPE` impact rationale; do not spend tokens on full traces for them.
 
 1. **Where the value originates** (exact HTTP handler, API endpoint, etc.)
 2. **Every intermediate variable** it passes through
@@ -190,6 +194,7 @@ For each source-sink pair, produce:
 - **Guards**: {list each guard and what it accepts/rejects}
 - **Guard Completeness**: Does the guard prevent injection? {YES/NO with explanation}
 - **Realism Score**: {HIGH/MEDIUM/LOW} — {justification}
+- **Potential Impact**: {CRITICAL/HIGH/BELOW_SCOPE} — {specific boundary or concise skip reason}
 - **Flag-Shaped Input**: Can the source value start with `-` or `--`? {YES/NO}
 - **Cross-Module**: {YES — {which modules} / NO}
 - **Second-Order**: {YES — {describe storage path} / NO}
@@ -245,7 +250,7 @@ For each module, list all security-sensitive operations:
 
 ### 3. Trace Taint Paths with Full Propagation
 
-For each source-sink pair, trace the data flow using the Propagation Trace Template above. This is NOT optional — every finding in the final report must reference a specific taint path with full propagation.
+For each Critical/High-potential source-sink pair, trace the data flow using the template above. Record below-scope pairs in the sink inventory without a full prose trace.
 
 ### 4. Cross-Module Taint
 
@@ -347,7 +352,8 @@ Verify:
 - [ ] Every HTTP handler/form/parameter is listed as a source
 - [ ] Every command execution call is listed as a sink
 - [ ] Every database query is listed as a sink
-- [ ] Every source connected to every reachable sink with full propagation trace
+- [ ] Every Critical/High-potential source is connected to every reachable material sink with full propagation trace
+- [ ] Below-scope source/sink pairs have compact impact rationales
 - [ ] Second-order sources (database reads of originally user-controlled data) are identified
 - [ ] Security library bypass paths are mapped
 - [ ] Every USER_CONTROLLED argument in every sink has flag-shaped input classification

@@ -1,6 +1,8 @@
 ---
 description: "Writes security advisories for validated findings, performs final gap analysis"
 mode: subagent
+model: openai/gpt-5.6-luna
+variant: medium
 permission:
   read: allow
   glob: allow
@@ -127,7 +129,6 @@ Combine all validated findings into a cohesive security advisory with remediatio
 
 ## Inputs
 - All verified findings from `TARGET-{name}/findings/verified/` (one file per finding — the precision stage's output)
-- `TARGET-{name}/findings/discarded.md` (precision stage discards — for the discard appendix)
 - `TARGET-{name}/findings/precision-review.md` (precision summary)
 - `TARGET-{name}/findings/recall-saturation.md` (recall pass counts per hunter — for the saturation summary)
 - `TARGET-{name}/findings/severity-review.md` (negative-space review from Phase 3.75)
@@ -136,12 +137,9 @@ Combine all validated findings into a cohesive security advisory with remediatio
 - `TARGET-{name}/findings/coverage-audit.md` (from coverage-auditor agent)
 - `TARGET-{name}/findings/gap-closure.md` (from gap-closer agent, if run)
 - `TARGET-{name}/pocs/` (POC scripts)
-- `TARGET-{name}/taint-map.md`
-- `TARGET-{name}/taint-paths.md`
-- `TARGET-{name}/security-bypass-map.md` (produced by taint-mapper; may not exist for all targets)
 - `TARGET-{name}/recon/summary.md`
-- `TARGET-{name}/recon/supply-chain.md`
-- `TARGET-{name}/recon/prior-art.md` (if exists)
+
+Verified finding files are standalone. Read supply-chain, prior-art, taint, or bypass artifacts only when a finding explicitly references them.
 
 ## Procedure
 
@@ -164,15 +162,14 @@ Classify each finding by realism:
 | **Confirmed** | POC validated, deterministic, works on default config |
 | **Probable** | Code-level evidence strong, exploit scenario realistic, may need specific conditions |
 | **Theoretical** | Taint path identified but exploit not confirmed, requires non-default config or specific conditions |
-| **Informational** | Best practice recommendation, hardening suggestion, no direct exploit path |
 
 ### 3. Severity Finalization
 
 Apply the severity review from `severity-review.md`:
 - Adjust severity based on realism classification
 - Apply environmental mitigators (sandboxing, auth requirements, default config)
-- Consider chain potential (low severity alone, high when chained)
-- Finalize: Critical/High/Medium/Low/Informational
+- Consider only validated High/Critical chains
+- Finalize: Critical or High; omit lower-severity issues from the advisory
 
 ### 4. Remediation Guidance
 
@@ -228,15 +225,9 @@ For each validated attack chain:
 
 ### 9. Recall Saturation Summary
 
-Read `TARGET-{name}/findings/recall-saturation.md` and reproduce the per-hunter saturation table. This is a **transparency** section — it shows how many clean-context recall passes were run per hunter, the candidates-per-pass curve, and where each hunter saturated. It demonstrates coverage was achieved through many walks, not one clever pass. Include a one-line interpretation per hunter (e.g., "sqli-hunter saturated at pass 2 — attack surface well-covered").
+Read `TARGET-{name}/findings/recall-saturation.md` and reproduce the per-hunter saturation table. Include a one-line interpretation per consolidated hunter (for example, "data-boundary-hunter saturated at pass 2").
 
 If `recall-saturation.md` is missing, state "recall saturation data not captured" and note the implication for coverage confidence.
-
-### 10. Discarded Candidates Appendix
-
-Read `TARGET-{name}/findings/discarded.md` and reproduce a summary table of discarded (sub-)claims with refutation reasons. This is a **transparency** section — it shows the candidate pool was large and the precision stage held the line. Group discards by reason (hallucinated / dup / unreachable / mitigated). Include counts. Do NOT list every discard if there are hundreds — list counts per reason and the 10 most notable discards (highest-confidence candidates that were refuted, with the refutation evidence).
-
-This appendix is the evidence that "empty triage is success" when `verified/` is empty — the reader can see the pool was adjudicated, not skipped.
 
 ## Output Format
 
@@ -277,8 +268,8 @@ Write to `TARGET-{name}/reports/advisory.md`:
 
 ### {FINDING-ID}: {Title}
 
-**Severity**: {Critical/High/Medium/Low/Informational}
-**Realism**: {Confirmed/Probable/Theoretical/Informational}
+**Severity**: {Critical/High}
+**Realism**: {Confirmed/Probable/Theoretical}
 **Class**: {RCE/SQLi/SSRF/Auth Bypass/etc.}
 **Location**: `file:line`
 
@@ -308,7 +299,7 @@ Write to `TARGET-{name}/reports/advisory.md`:
 ## Attack Chains
 
 ### Chain 1: {Name}
-**Severity**: {Critical/High/Medium}
+**Severity**: {Critical/High}
 **Findings**: {list of finding IDs}
 **Steps**: {attack tree}
 **Prerequisites**: {what must be true}
@@ -340,29 +331,11 @@ Write to `TARGET-{name}/reports/advisory.md`:
 
 ---
 
-## Discarded Candidates Appendix
-
-The recall (fuzzing) stage produced {N} candidates across all hunters. The precision stage discarded {N-k} (sub-)claims.
-
-| Discard reason | Count | Example |
-|---|---|---|
-| Hallucinated | {a} | {CANDIDATE-ID}: {one-line} |
-| Duplicate | {b} | {CANDIDATE-ID}: dup of {VULN-ID} |
-| Unreachable | {c} | {CANDIDATE-ID}: {one-line} |
-| Mitigated | {d} | {CANDIDATE-ID}: {one-line + mitigating control file:line} |
-
-{10 most notable discards with refutation evidence}
-
----
-
 ## Appendix
 
 ### Severity Definitions
 - **Critical**: Remote code execution, full system compromise, or equivalent without authentication
 - **High**: Significant data breach, privilege escalation, or equivalent with standard user access
-- **Medium**: Limited data access, denial of service, or equivalent with specific conditions
-- **Low**: Minor information disclosure, limited impact
-- **Informational**: Best practice recommendations, hardening suggestions
 
 ### Methodology
 {Brief description of the research methodology}
@@ -381,8 +354,7 @@ The recall (fuzzing) stage produced {N} candidates across all hunters. The preci
 - [ ] Attack chains have been validated step-by-step (per chain-exploiter's source-code validation)
 - [ ] Severity review (`severity-review.md`) downgrades/upgrades are reflected in the final advisory
 - [ ] Recall saturation summary is present (from `recall-saturation.md`)
-- [ ] Discarded candidates appendix is present (from `discarded.md`) with counts per reason + notable discards
-- [ ] If `verified/` is empty, the advisory explicitly states "no exploitable findings" and the discard appendix demonstrates the pool was adjudicated
+- [ ] If `verified/` is empty, the advisory states that no High/Critical findings were verified and cites precision-review counts
 
 ### Format consistency checks
 - [ ] Every finding references specific code in `file:line` format — run a consistency check; any finding with vague location references ("in the auth module") is flagged
@@ -390,8 +362,7 @@ The recall (fuzzing) stage produced {N} candidates across all hunters. The preci
 - [ ] Severity classification matches the severity-scrutineer's final assessment (not the hunter's original)
 
 ### Security-depth checks
-- [ ] Findings that were dismissed but have no anti-POC are called out: "This finding was dismissed as non-exploitable; no anti-POC was constructed to verify the safety claim"
-- [ ] If the severity-scrutineer downgraded a finding, the original severity and the downgrade rationale are documented
+- [ ] If the severity-scrutineer moved a candidate below High, it is omitted from detailed findings
 - [ ] Prior-art findings (`prior-art.md`) that were re-verified are noted: "Previously reported as {severity}, verified as {fixed/still-present/partially-fixed}"
 
 ### Quality checks

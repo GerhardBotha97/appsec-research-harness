@@ -1,6 +1,8 @@
 ---
 description: "Creates, starts, stops, and manages Docker Compose environments for vulnerability research"
 mode: subagent
+model: openai/gpt-5.6-luna
+variant: high
 permission:
   read: allow
   glob: allow

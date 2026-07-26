@@ -1,6 +1,8 @@
 ---
 description: "Reconnaissance: clones target, identifies tech stack, maps auth and security middleware"
 mode: subagent
+model: openai/gpt-5.6-terra
+variant: medium
 permission:
   read: allow
   glob: allow
@@ -163,7 +165,7 @@ Identify and document:
 
 ### 2. Dependency Audit (Digest Only)
 
-Produce a **digest** of dependencies and supply-chain risk. The raw SBOM, full-history secret scan, and CI/build risk are produced deterministically by Phase 1.6 (see `TARGET-{name}/recon/supply-chain.md` and `recon/sbom-raw/`). Do NOT re-run those tools here — reference the digest.
+Inventory manifests and lockfiles for stack identification, but do not duplicate the deterministic Phase 1.6 audit. If `recon/supply-chain.md` already exists, reference it; otherwise leave the supply-chain section pending for Phase 1.6.
 
 In `summary.md`, include:
 - Direct dependencies with versions (from lockfile/manifest)
@@ -175,7 +177,7 @@ In `summary.md`, include:
   - Lockfile missing or not committed
   - Known typosquatting targets
 - A one-line risk profile per notable dependency: "bespoke code" vs "thin wrapper around third-party lib"
-- A pointer to `recon/supply-chain.md` for the full deterministic output
+- A pointer to `recon/supply-chain.md` when Phase 1.6 has produced it
 
 Read these manifests to build the digest:
 ```
@@ -321,7 +323,7 @@ graph LR
   A -.->|user upload| C
 ```
 
-**Gate**: The recon stage is NOT complete until `architecture.mmd`, `data-flow.mmd`, and `trust-boundaries.mmd` all exist in `TARGET-{name}/recon/diagrams/`. These files are read by the taint-mapper and every recall pass for grounding.
+**Gate**: The recon stage is NOT complete until `architecture.mmd`, `data-flow.mmd`, and `trust-boundaries.mmd` all exist in `TARGET-{name}/recon/diagrams/`. The taint-mapper reads them; hunters read one only when an assigned path crosses services or trust boundaries.
 
 ## Output
 
@@ -354,7 +356,7 @@ Write to `TARGET-{name}/recon/summary.md`:
 {table of direct + notable transitive dependencies with versions and known CVEs}
 {supply-chain risk indicators found}
 {one-line risk profile per notable dependency: bespoke vs thin wrapper}
-See `recon/supply-chain.md` for full deterministic SBOM, secret scan, and CI/build risk output.
+See `recon/supply-chain.md` after Phase 1.6 for deterministic SBOM, secret scan, and CI/build risk output.
 
 ## Module Map
 {module boundaries and trust relationships}
@@ -382,7 +384,7 @@ See `recon/supply-chain.md` for full deterministic SBOM, secret scan, and CI/bui
 - [ ] Security-relevant configuration documented
 - [ ] Module boundaries and trust relationships mapped
 - [ ] Supply-chain risk indicators checked (lockfile committed, version pinning, typosquatting)
-- [ ] `recon/supply-chain.md` referenced (do not duplicate raw SBOM in summary)
+- [ ] `recon/supply-chain.md` referenced if available (do not duplicate raw SBOM in summary)
 - [ ] `recon/diagrams/architecture.mmd` exists on disk
 - [ ] `recon/diagrams/data-flow.mmd` exists on disk
 - [ ] `recon/diagrams/trust-boundaries.mmd` exists on disk

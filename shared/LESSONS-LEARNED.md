@@ -24,8 +24,8 @@ A prior fix introduced a `git-module` wrapper that appends `--end-of-options` to
 
 ### Methodological corrections (implemented in agent methodologies)
 
-- **rce-hunter Mandatory Check 1: Argument-Level Classification** — every argument to every command-exec call must be classified as HARDCODED / DERIVED_SAFE / USER_CONTROLLED / VALIDATED. Any USER_CONTROLLED argument must be tested for flag-shaped input (can it start with `-` or `--`?). "Branch name", "tag name", "user ID" are labels, not safety guarantees.
-- **sqli-hunter Mandatory Check 1: ORM Bypass Analysis** — every ORM/query builder has raw-query bypass paths. The existence of a safe parameterized API does not mean all call sites use it.
+- **execution-hunter: Argument-Level Classification** — every command argument is classified as HARDCODED / DERIVED_SAFE / USER_CONTROLLED / VALIDATED, including flag-shaped input.
+- **data-boundary-hunter: ORM Bypass Analysis** — enumerate raw-query escape paths instead of assuming the safe ORM API covers every call site.
 - **priority agent: Patch Bypass Analysis** — for every known patch/fix, enumerate ALL code paths that reach the same operation type and check whether each goes through the patched code. The Gogs case is the reference example: one fix, two paths, one bypassed.
 - **severity-scrutineer: Patch Coverage Audit** — re-verify every referenced patch has full coverage; search for bypass call sites.
 - **Recall Mode candidate schema: Sibling Correct Path field** — every candidate must name a nearby code path that does the operation safely (or state "no sibling found"). An isolated regression (sibling safe, this path not) is the strongest precision signal for triage.
@@ -66,16 +66,16 @@ The harness was restructured to implement **inference fuzzing with recursive pro
 
 6. **Empty triage is success.** A methodology that always "finds something" is a hallucination generator. In the reference runs, GitLab and Dropbear SSH returned nothing exploitable — after the recall pass generated plenty of candidates for each. The precision stage held the line and returned an empty `verified/` directory with a non-empty `discarded.md`. This is a feature, not a disappointment.
 
-7. **Sibling-correct-path field.** Every recall candidate must name a nearby code path that does the operation safely (or state "no sibling found"). This is the strongest precision signal: an isolated regression (sibling safe, this path not) is almost always a real defect; a path with no safe sibling may be intended design.
+7. **Sibling-correct-path signal.** Include a nearby safe path when already observed. It is a strong precision signal, but forcing every recall pass to search for one wastes coverage tokens.
 
 ### Methodological corrections (implemented in agent methodologies)
 
-- **Orchestrator (`appsec-research-agent.md`)** — phases restructured: 3a Recall (recursive, N=3) → 3b stopping criterion → 3c Precision. New core principles: recall/precision split, empty-triage-is-success, coverage-via-many-walks. New Phase 1.6 deterministic supply-chain. Recon diagram gate.
-- **All 13 hunters** — appended "## Recall Mode (Recursive Fuzzing Pass)" section: over-report, no self-censor, CANDIDATE label, steer to UNTRACED, candidate schema with sibling-correct-path, output `candidates-pass-{k}.md`.
-- **severity-scrutineer** — rewritten as dual-mode: Precision Triage (3c, primary) + Negative-Space Review (3.75, secondary). Two-bucket Discard/Verified. Narrow over-claims. Empty-triage-is-success principle.
+- **Orchestrator** — phases restructured: recursive recall (up to three passes) → saturation → precision, now bounded to High/Critical impact.
+- **Five consolidated hunters** — execution, access control, data boundary, state integrity, and trust/crypto replace the former 13-way class split. The orchestrator supplies one central recall contract.
+- **severity-scrutineer** — dual-mode precision with Discard / Out of Scope / Verified High-Critical dispositions.
 - **coverage-auditor** — new Step 0: seed `coverage-log.md` from recon entry-point inventory (the steering input for recall).
-- **gap-closer** — now reads `coverage-log.md` UNTRACED rows + `discarded.md` WEAK discards.
-- **advisory-writer** — new recall saturation summary + discarded-candidates appendix (transparency about coverage and precision).
+- **gap-closer** — reads only High/Critical-potential untraced rows and selected high-impact WEAK discards.
+- **advisory-writer** — recall saturation summary plus aggregate precision counts, without reproducing the discarded pool.
 - **scripts/saturation-dedup.py** — helper that computes per-hunter novelty % and HALT/PROCEED decisions.
 
 ### Lesson

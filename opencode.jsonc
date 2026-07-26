@@ -4,5 +4,14 @@
     "paths": [
       "~/.config/opencode/skills/appsec-research"
     ]
+  },
+  "tool_output": {
+    "max_lines": 500,
+    "max_bytes": 20000
+  },
+  "compaction": {
+    "auto": true,
+    "prune": true,
+    "tail_turns": 2
   }
 }
