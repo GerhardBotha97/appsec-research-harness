@@ -1,7 +1,6 @@
 ---
 description: Hunts High/Critical authentication bypass, IDOR, privilege escalation, tenant escape, and account takeover
 mode: subagent
-model: openai/gpt-5.6-sol
 variant: high
 permission:
   read: allow
@@ -26,7 +25,7 @@ permission:
 
 Find plausible High/Critical authentication bypass, account takeover, privilege escalation, cross-tenant escape, mass IDOR, and authorization-policy failure. Cover sessions, API tokens, password reset, OAuth/OIDC/SAML/WebAuthn integration, administrative actions, object ownership, and service-to-service identity.
 
-Do not report missing checks with only minor data exposure, self-only impact, logout CSRF, username enumeration, or generic hardening. A lower-impact weakness is allowed only when the same candidate traces a concrete chain to account takeover, administrative access, systemic tenant escape, or material sensitive-data access.
+Do not publish minor exposure, self-only impact, logout CSRF, enumeration, or generic hardening as standalone findings. Internally retain evidence-backed identity/access capabilities and unresolved policy-contract violations as bounded PRIMITIVE/HYPOTHESIS records before full impact or a complete chain is known. Final reporting remains validated High/Critical only.
 
 ## Required Checks
 
@@ -44,4 +43,12 @@ Show the exact request-controlled identity/object input, missing or bypassed pol
 
 ## Recall Mode
 
-In Phase 3a, follow the orchestrator-supplied High/Critical impact gate, recall rules, compact steering list, candidate schema, and output path. Use candidate prefix `CANDIDATE-ACCESS`.
+In Phase 3a, follow the orchestrator's discovery budget, distinct pass assignments, compact steering list, common candidate schema (Kind CANDIDATE/PRIMITIVE/HYPOTHESIS), and output path. Use candidate prefix `CANDIDATE-ACCESS`. Evidence standards describe what must eventually be proved, not permission to suppress a sourced unresolved hypothesis.
+
+## Complementary Investigation Lenses
+
+- **Familiar patterns:** preserve all authentication/authorization checks above, source-to-decision tracing, and patch bypass analysis.
+- **Product-specific reasoning:** derive subject/object/tenant/action invariants from product behavior and source/contracts. Compare REST/GraphQL/RPC, bulk/single, create/import/clone/restore, and request/worker enforcement. Challenge invitation bindings, account linking, delegation, and ownership transfer rather than searching only for absent middleware.
+- Check revocation between scheduling and execution, stale cached roles/tenant identity, retries after removal, reordered approvals, cancellation, and failure recovery. Work backward from privileged operations to every caller and authority source.
+- In pass 2 record initial invariant hypotheses before reading CVE-derived directives, then reconcile with prior art. Do not claim independence or global novelty.
+- Append newly found EP IDs and paths for orchestrator reconciliation. For unresolved evidence provide source locations, observed capability/invariant, prerequisites, missing proof, and a minimal two-user/two-tenant or lifecycle experiment with expected safe behavior and negative control. Request validator experiments; do not claim unexecuted exploit success.

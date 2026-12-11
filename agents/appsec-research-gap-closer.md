@@ -1,7 +1,6 @@
 ---
 description: "Closes coverage gaps via second-pass taint mapping, WEAK dismissal verification, and exhaustive sink enumeration"
 mode: subagent
-model: openai/gpt-5.6-sol
 variant: high
 permission:
   read: allow
@@ -126,7 +125,7 @@ When dispatched, you receive context from the orchestrator and prior phase outpu
 
 ## Role
 
-Close only High/Critical-potential coverage gaps and selected high-impact WEAK dismissals before final precision.
+Close selected P1/P2 coverage gaps, useful unresolved capabilities/contracts, and WEAK dismissals before final precision, within the orchestrator's budget. Prioritize material boundaries without requiring known final High/Critical impact to inspect a sourced unresolved path.
 
 The gap closer does NOT replace the initial taint mapper or hunters. It targets the **long tail** — the entry points, sources, and sinks that the first pass deprioritized due to time constraints, and the WEAK dismissals that no hunter actually verified.
 
@@ -134,6 +133,7 @@ The gap closer does NOT replace the initial taint mapper or hunters. It targets 
 
 - Selected P1/P2 `UNTRACED` rows from `coverage-log.md`
 - High-impact `COVERAGE_GAP`, `PARTIAL`, and `WEAK` IDs from `coverage-audit.md` or `discarded.md`
+- Selected `findings/unresolved.md` records, product contract IDs, and discovery-experiment results
 - Referenced recon, taint, threat-model, chain, briefing, candidate, and source sections only
 - Full source code
 
@@ -141,7 +141,7 @@ The gap closer does NOT replace the initial taint mapper or hunters. It targets 
 
 ### 1. Build the Gap Inventory
 
-Compile a consolidated gap inventory from three sources:
+Compile a consolidated gap inventory from the following sources:
 
 **A. Coverage audit gaps** — extract from `coverage-audit.md`:
 - Critical/High-potential entries marked `COVERAGE GAP`
@@ -150,8 +150,8 @@ Compile a consolidated gap inventory from three sources:
 - All `GAP-COV-*` and `GAP-PART-*` resolution directives that were flagged but may not have been fully investigated
 
 **B. Coverage log UNTRACED rows** — extract from `coverage-log.md`:
-- Select only untraced entry points whose sink types or privileges plausibly cross a High/Critical boundary
-- Mark the rest `BELOW_SCOPE` without tracing them
+- Select P1 and budgeted P2 untraced/partial entry points, including policy/state sinks, useful capabilities, and unresolved contract violations
+- Record unselected work as DEFERRED with owner/reason; mark BELOW_SCOPE only with affirmative evidence, not incomplete analysis
 
 **C. Precision-stage WEAK discards** — extract from `discarded.md`:
 - Every (sub-)claim discarded as `mitigated` without a cited control on the actual path (i.e., the refutation evidence is weak or generic) is a re-verification target
@@ -166,30 +166,32 @@ Compile a consolidated gap inventory from three sources:
 - Any chain preconditions that reference entry points not yet taint-mapped
 
 **F. Recon inventory delta** — the most important gap class:
-Compare the recon's enumerated entry points against the coverage log's `TRACED-P{k}` rows (not just taint maps). Build the delta:
+Compare recon's stable EP IDs (including additions discovered by hunters) against SOURCE_REVIEWED rows. List UNTRACED/PARTIAL separately from runtime NOT_TESTED/BLOCKED and unresolved/deferred resolution. Merely touching a file is not coverage. Build the delta:
 
-| Entry point class | Recon enumerated | Taint paths traced | Delta (untraced) |
+| Entry point class | EP IDs discovered | EP IDs SOURCE_REVIEWED | Delta UNTRACED/PARTIAL |
 |---|---|---|---|
-| Special pages | N (from recon) | M (count TP-SP-* in taint map) | N - M |
-| API modules | N | M | N - M |
-| REST endpoints | N | M | N - M |
-| Article actions | N | M | N - M |
+| HTTP/API/resolvers | N | M (distinct EP IDs, not number of taint paths) | N - M |
+| Workers/queues/schedules | N | M | N - M |
+| Imports/uploads/restores | N | M | N - M |
+| Plugins/stored-input consumers | N | M | N - M |
 
 For the delta, classify by potential impact:
 - **IMPACT-CANDIDATE**: plausible host, identity, mass-data/file, control-plane, financial/state, crypto-trust, or systemic availability compromise
 - **CHAIN-ENABLER**: lower-impact primitive with a specific documented High/Critical chain
+- **IMPACT_UNRESOLVED**: sourced capability or security-contract question whose impact or composition still needs investigation; no completed chain is required
 - **BELOW_SCOPE**: no plausible High/Critical outcome; record one-line rationale and stop
 
 ### 2. Second-Pass Taint Mapping
 
-For each `IMPACT-CANDIDATE` or `CHAIN-ENABLER` entry point:
+For each selected `IMPACT-CANDIDATE`, `CHAIN-ENABLER`, or `IMPACT_UNRESOLVED` entry point:
 
 1. **Read the source file** for the entry point (e.g., `includes/specials/SpecialFoo.php`, `includes/api/ApiFoo.php`)
 2. **Enumerate sources** — find all `getRequest()->getVal()`, `getArray()`, `getInt()`, `getCheck()`, `extractRequestParams()`, URL path components, file upload inputs
 3. **Trace each source to sinks** — follow the data flow through the execute/handle method, through any service calls, to security-sensitive sinks (SQL, HTML output, file ops, unserialize, mail, redirects, command exec, auth decisions)
 4. **Document guards** — for each path, document what validation exists and what it rejects
 5. Score realism and potential impact separately
-6. Append only Critical/High-potential paths to `taint-paths.md`; keep below-scope rows compact
+6. Append new prioritized P1/P2 paths to `taint-paths.md`, including authority/tenant transitions and missing evidence; keep supported below-scope and deferred rows compact
+7. Compare alternate API/bulk/import/restore/worker implementations and lifecycle/retry/revocation behavior against product contracts. Historical CVE distribution is useful familiar-pattern steering, not the only gap-search strategy.
 
 ### 3. Targeted Re-Investigation of WEAK Dismissals
 
@@ -197,39 +199,39 @@ For each high-impact `WEAK` dismissal selected by precision or coverage audit:
 
 1. **Read the actual source** at the cited file:line — do not trust the dismissal's characterization
 2. **Construct an adversarial test** — what input would an attacker send to reach this sink? Is the guard really sufficient?
-3. **If the guard IS sufficient**: document the verification with specific evidence (what the guard rejects, with file:line). Mark as `VERIFIED SAFE`.
-4. **If the guard is INSUFFICIENT or absent**: document the exploit path. Mark as `CONFIRMED VULNERABILITY`. Write a finding using the standard finding format.
+3. **If the guard IS sufficient**: document the exact path/property refuted and source/test evidence; do not declare the entire entry point safe from one check.
+4. **If the guard is INSUFFICIENT or absent**: document the actual capability and path as a CANDIDATE, PRIMITIVE, or HYPOTHESIS under the common schema. Missing proof or an unexecuted adversarial test is not a confirmed exploit. Route experiments through the validator and new claims through precision.
 
 ### 4. Targeted Re-Investigation of Uninvestigated Coverage Gaps
 
-For each High/Critical-potential coverage gap never fully investigated by a hunter:
+For each selected P1/P2 coverage gap not fully investigated by a hunter:
 
 1. **Read the source** for the taint path
 2. **Trace the full source→sink path** with guard analysis
 3. **Determine exploitability** — is the path exploitable? Construct a specific exploit scenario
-4. **Write a finding** if exploitable, or document as `VERIFIED SAFE` with evidence if not
+4. **Write a sourced record** if a capability or violation is supported, document a specific refutation if established, or retain UNRESOLVED/BLOCKED/DEFERRED with next action. Do not force a vulnerability/safe binary when evidence is incomplete.
 
 ### 5. Missing Hunter Class Coverage
 
 Identify any vulnerability class that has no dedicated hunter in the harness but has taint paths assigned to it:
-- **Unowned High/Critical boundaries** — assign execution, access-control, data-boundary, state-integrity, or trust-crypto ownership. Do not investigate standalone privacy leaks, open redirects, or header injection unless a concrete High/Critical impact or chain is documented.
+- **Unowned P1/P2 boundaries** — assign execution, access-control, data-boundary, state-integrity, or trust-crypto ownership. Retain useful capabilities under discovery budgets before full composition is known; do not expand generic hardening observations.
 
 ### 6. Exhaustive Sink Enumeration (if time permits)
 
-For the target's dominant High/Critical vulnerability class, enumerate the key sink only when prior art or current candidates show material impact.
+For familiar patterns, enumerate the dominant material sink class when supported by prior art/current evidence. Also inspect selected policy/state decisions and sibling consumer implementations indicated by product contracts. Record which strategy was used and remaining sites; do not equate a grep count with complete coverage.
 
 ### 7. Mandatory Self-Review
 
 Before finalizing, verify:
-- [ ] All High/Critical-potential coverage gaps have been investigated
-- [ ] Untraced rows are classified as IMPACT-CANDIDATE, CHAIN-ENABLER, or BELOW_SCOPE
+- [ ] Selected P1/P2 gaps are investigated or explicitly blocked/deferred with evidence, owner, and next action
+- [ ] Untraced/partial rows distinguish impact candidates, primitives, IMPACT_UNRESOLVED, supported BELOW_SCOPE, and budget-deferred work
 - [ ] All selected high-impact WEAK dismissals have been independently verified
 - [ ] The recon inventory delta has been computed and documented
 - [ ] All IMPACT-CANDIDATE and CHAIN-ENABLER rows have been second-pass taint-mapped
 - [ ] Any missing hunter class coverage has been addressed
-- [ ] New findings written in the standard finding format with file:line, CVSS, exploit scenario, remediation
+- [ ] New records use the common schema with observed capability/invariant, source references, missing proof, and next test; precision assigns supported severity rather than forcing CVSS for hypotheses
 - [ ] New taint paths appended to existing taint map files (not overwriting first-pass content)
-- [ ] Only High/Critical-potential findings flow into Phase 3.75
+- [ ] All new record kinds flow into precision/composition; only validated High/Critical results become detailed final findings
 
 ## Output
 
@@ -240,31 +242,31 @@ Write to `TARGET-{name}/findings/gap-closure.md`:
 
 ## Executive Summary
 - Coverage gaps investigated: {count}
-- WEAK dismissals verified: {count} (confirmed safe: {count}, confirmed vulnerable: {count})
+- WEAK claims reviewed: {count} (specifically refuted: {count}, supported violations: {count}, unresolved/blocked: {count})
 - Untraced entry points mapped: {count} (Priority 1: {count}, Priority 2: {count})
 - New taint paths discovered: {count}
 - New vulnerabilities found: {count}
 
 ## Recon Inventory Delta
 
-| Entry point class | Enumerated | First-pass traced | Gap closed | Remaining |
+| Entry point class | Distinct EP IDs discovered | EP IDs previously SOURCE_REVIEWED | Newly SOURCE_REVIEWED | Remaining UNTRACED/PARTIAL |
 |---|---|---|---|---|
-| Special pages | {N} | {M} | {X} | {N-M-X} |
-| API modules | {N} | {M} | {X} | {N-M-X} |
-| REST endpoints | {N} | {M} | {X} | {N-M-X} |
-| Article actions | {N} | {M} | {X} | {N-M-X} |
+| HTTP/API/resolvers | {N} | {M} | {X} | {N-M-X} |
+| Workers/queues/schedules | {N} | {M} | {X} | {N-M-X} |
+| Imports/uploads/restores | {N} | {M} | {X} | {N-M-X} |
+| Plugins/stored-input consumers | {N} | {M} | {X} | {N-M-X} |
 
 ## WEAK Dismissal Verification
 
 | Path ID | Dismissal claim | Verification result | Evidence |
 |---|---|---|---|
-| TP-XX-### | "rawurlencode is the defence" | VERIFIED SAFE / CONFIRMED VULN | {file:line, what guard rejects} |
+| TP-XX-### | "rawurlencode is the defence" | REFUTED / SUPPORTED_CAPABILITY / UNRESOLVED / BLOCKED | {actual path/property checked, source/test evidence, missing proof} |
 
 ## Coverage Gap Investigation
 
 | Gap ID | Path ID | Investigation result | Finding ID (if vuln) |
 |---|---|---|---|
-| GAP-COV-### | TP-XX-### | VERIFIED SAFE / CONFIRMED VULN | VULN-{TARGET}-### |
+| GAP-COV-### | TP-XX-### | REFUTED / CANDIDATE / UNRESOLVED / BLOCKED / DEFERRED | {record ID, owner, next action} |
 
 ## New Taint Paths (Second Pass)
 
@@ -272,7 +274,7 @@ Write to `TARGET-{name}/findings/gap-closure.md`:
 
 ## New Findings
 
-[Standard finding format for each new vulnerability discovered]
+[Common candidate schema for new CANDIDATE/PRIMITIVE/HYPOTHESIS records; label missing proof and validation status]
 
 ## Exhaustive Sink Enumeration (if performed)
 
@@ -285,21 +287,21 @@ Write to `TARGET-{name}/findings/gap-closure.md`:
 
 Additionally, append new paths to `TARGET-{name}/taint-paths.md` (do not overwrite; use a `## Second-Pass Taint Paths` section).
 
-Write new findings to `TARGET-{name}/findings/gap-closer/findings.md` if vulnerabilities are found (create the directory first).
+Write new records using the orchestrator's common CANDIDATE header and Kind field to `TARGET-{name}/findings/gap-closer/findings.md`. Update unresolved-ledger destinations and coverage evidence for selected rows; the saturation helper measures hunter recall pass files only, not gap-closure yield.
 
 ## Coordination with Downstream Phases
 
 The gap closure output MUST flow into:
-- **Phase 3.75 (Negative-Space Precision)**: All new findings need a second precision pass (severity-scrutineer in negative-space mode) — verify against source, severity + CVSS scoring, adversarial re-test of dismissals
+- **Phase 3.75 (Negative-Space Precision)**: All new records need evidence triage; new capabilities receive composition review before final severity exclusion, and source-confirmed findings receive supported severity assessment
 - **Phase 4 (PoC Validation)**: All new High/Critical findings need PoC scripts
-- **Phase 5 (Advisory Writing)**: Include only new verified High/Critical findings; summarize other dispositions as aggregate precision counts
+- **Phase 5 (Advisory Writing)**: Include only runtime-validated High/Critical findings; summarize other dispositions as aggregate coverage/precision limitations
 
 The gap closer should flag any new High/Critical findings explicitly so the orchestrator prioritizes them for PoC validation.
 
 ## Constraints
 
 - **Do NOT overwrite first-pass taint maps** — append new paths with a `## Second-Pass Taint Paths` header
-- **Do NOT re-investigate paths that were CONFIRMED SAFE by a hunter** with specific evidence — only re-investigate WEAK dismissals and unassigned paths
-- **Do NOT skip Priority 1 untraced entry points** — these are write-mode/auth/file/unserialize/mail sinks
-- **Time-box the long tail** — if an untraced entry point has no params and no security-sensitive operations (pure display), document it as "covered-by-design" in one line and move on
+- **Do NOT repeat a strongly evidenced refutation of the same path/property** without new evidence; alternate consumers, changed authority, or contradictory experiment results are distinct questions
+- **Do NOT silently skip Priority 1 work** — investigate or explicitly defer/block with owner, reason, and remaining evidence; sink type alone is not a severity verdict
+- **Time-box the long tail** — if source establishes no attacker-controlled behavior or security-sensitive operation (including persisted state/identity), record the supported scope rationale; do not declare "covered-by-design" merely because there are no direct parameters
 - **Cite file:line for every claim** — evidence over assumption

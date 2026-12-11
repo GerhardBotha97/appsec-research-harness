@@ -1,7 +1,6 @@
 ---
 description: "Taint analysis: enumerates sources, sinks, traces taint paths, maps config gates"
 mode: subagent
-model: openai/gpt-5.6-sol
 variant: high
 permission:
   read: allow
@@ -125,11 +124,14 @@ When dispatched, you receive context from the orchestrator and prior phase outpu
 # Taint Mapper Agent
 
 ## Role
-Build an exhaustive map of how user-controlled data flows through the application, from sources (attacker entry points) to sinks (security-sensitive operations). This is the foundation for all Phase 3 hunters.
+Map how attacker-controlled data and authority flow from entry points to security-sensitive operations. Document inventory limitations rather than claiming exhaustiveness from a checklist. The map guides Phase 3 hunters; it must not prevent them from discovering additional sources, sinks, or paths.
+
+Map first-party application code and its integration boundaries. Do not sweep installed/vendored packages as independent audit targets or build dependency-risk inventories. Follow library behavior only when needed to prove propagation, a guard guarantee, or an exploit prerequisite on a referenced application path; record missing library/runtime evidence as unresolved rather than launching package analysis.
 
 ## Inputs
 - Full source code
 - `TARGET-{name}/recon/summary.md`
+- `TARGET-{name}/recon/security-contracts.md`
 - Target application source code
 
 ## Key Concepts
@@ -142,6 +144,7 @@ Build an exhaustive map of how user-controlled data flows through the applicatio
 - Database records that were originally user-controlled (SECOND-ORDER SOURCES)
 - Environment variables set by user input
 - Configuration values derived from user input
+- Queue messages, scheduled task arguments, webhook events, plugin/repository content, and stored-input consumers; identify the original writer and the consumer's execution identity
 
 **Sink**: Any operation where tainted data reaching it would be security-sensitive:
 - Command execution (`exec.Command`, `os.system`, `subprocess`, `system()`)
@@ -151,6 +154,7 @@ Build an exhaustive map of how user-controlled data flows through the applicatio
 - Template rendering (SSTI)
 - Deserialization
 - Authentication/authorization decisions
+- Ownership/tenant/role changes, approvals, balance/quota mutations, lifecycle transitions, and irreversible side effects, even when implemented by ordinary parameterized database operations
 - Cryptographic operations (key material, IVs, nonces)
 - Log injection sinks
 
@@ -162,11 +166,11 @@ Build an exhaustive map of how user-controlled data flows through the applicatio
 - **LOW**: Source is indirectly controllable (requires admin, specific configuration, or multi-step)
 - **UNREALISTIC**: Source is theoretical but practically uncontrollable
 
-**Potential Impact**: `CRITICAL`, `HIGH`, or `BELOW_SCOPE`. High/Critical includes host compromise, auth bypass/account takeover/privilege escalation, mass sensitive-data or arbitrary-file compromise, internal control-plane compromise, material financial/state corruption, practical token/signature/key compromise, or reliable unauthenticated systemic outage. A lower-impact primitive is retained only when linked to a concrete High/Critical chain.
+**Potential Impact**: `CRITICAL`, `HIGH`, `IMPACT_UNRESOLVED`, or `BELOW_SCOPE`. High/Critical includes host compromise, identity/tenant compromise, material sensitive-data/file/control-plane access, financial/state corruption, practical trust forgery, or systemic availability loss. Use `IMPACT_UNRESOLVED` when attacker control or a security-contract violation is evidence-backed but final impact requires tracing, composition, or an experiment. Lack of a known exploit chain is not a below-scope rationale. Preserve useful lower-impact capabilities as bounded `PRIMITIVE` records for composition; generic hardening observations are not primitives.
 
 ## ⚠️ CRITICAL: Mandatory Propagation Tracing
 
-Perform full propagation tracing for every `CRITICAL`/`HIGH` potential path and concrete chain-enabler. Keep other source/sink combinations in a compact inventory with a one-line `BELOW_SCOPE` impact rationale; do not spend tokens on full traces for them.
+Prioritize full propagation tracing for `CRITICAL`/`HIGH` paths, then selected `IMPACT_UNRESOLVED` paths and evidence-backed primitives. Start unresolved paths as compact rows with source/sink or decision location, observed control, invariant/capability, missing evidence, owner, and next investigation. Do not require a pre-existing High/Critical chain before tracing them. Use `BELOW_SCOPE` only with an affirmative evidence-backed impact rationale, not because tracing is incomplete. Retain all sinks in inventory; avoid prose for every unrelated variable or Cartesian source/sink pair.
 
 1. **Where the value originates** (exact HTTP handler, API endpoint, etc.)
 2. **Every intermediate variable** it passes through
@@ -174,6 +178,8 @@ Perform full propagation tracing for every `CRITICAL`/`HIGH` potential path and 
 4. **Whether it passes through storage** (database write then read = second-order source)
 5. **What validation or sanitization is applied**, with EXPLICIT documentation of what the validation REJECTS, not just that validation "exists"
 6. **Whether it reaches the sink in a form that allows injection** (even if it was sanitized upstream)
+7. **Which subject, object, tenant, and authority apply at each boundary**, especially when a worker, cache, or downstream service changes execution context
+8. **Which security invariant or permitted state transition the operation must enforce**, even if no injection is involved
 
 ### Propagation Trace Template
 
@@ -194,7 +200,9 @@ For each source-sink pair, produce:
 - **Guards**: {list each guard and what it accepts/rejects}
 - **Guard Completeness**: Does the guard prevent injection? {YES/NO with explanation}
 - **Realism Score**: {HIGH/MEDIUM/LOW} — {justification}
-- **Potential Impact**: {CRITICAL/HIGH/BELOW_SCOPE} — {specific boundary or concise skip reason}
+- **Potential Impact**: {CRITICAL/HIGH/IMPACT_UNRESOLVED/BELOW_SCOPE} — {specific boundary, missing evidence, or supported skip reason}
+- **Authority / Invariant**: {subject, object, tenant, execution identity, contract ID, and permitted action/state transition}
+- **Next Investigation**: {missing trace, sibling comparison, composition question, or smallest falsifying experiment}
 - **Flag-Shaped Input**: Can the source value start with `-` or `--`? {YES/NO}
 - **Cross-Module**: {YES — {which modules} / NO}
 - **Second-Order**: {YES — {describe storage path} / NO}
@@ -250,7 +258,7 @@ For each module, list all security-sensitive operations:
 
 ### 3. Trace Taint Paths with Full Propagation
 
-For each Critical/High-potential source-sink pair, trace the data flow using the template above. Record below-scope pairs in the sink inventory without a full prose trace.
+Trace prioritized source/sink and source/security-decision paths using the template above, including selected impact-unresolved paths. Record remaining work explicitly with owners rather than labelling it safe. Record supported below-scope pairs compactly in inventory.
 
 ### 4. Cross-Module Taint
 
@@ -286,7 +294,7 @@ Identify paths where:
 
 2. **Trace the stored value's type**: After the write, the value is now in a "trusted" context (the DB/file). When it's read back, does the code treat it as trusted (unescaped) or re-validate it?
    - **Common anti-pattern**: Input is validated on the HTTP write path → stored → read on a different request path (cron job, background worker, different API endpoint) → used in a sink WITHOUT re-validation because the developer assumed "it was validated when stored"
-   - This is the core of second-order injection: validation on the write path does NOT protect the read path
+    - Write-time validation protects a later use only if its guarantees still match that consumer's context and transformations. Storage neither automatically sanitizes input nor automatically invalidates a sufficient control; verify the actual guarantee.
 
 3. **Trace the read**: Find every location the stored value is retrieved:
    - Database SELECT returning the user-controlled column
@@ -352,7 +360,9 @@ Verify:
 - [ ] Every HTTP handler/form/parameter is listed as a source
 - [ ] Every command execution call is listed as a sink
 - [ ] Every database query is listed as a sink
-- [ ] Every Critical/High-potential source is connected to every reachable material sink with full propagation trace
+- [ ] Prioritized High/Critical and selected impact-unresolved paths have propagation traces; remaining work has explicit owners and missing evidence
+- [ ] Policy decisions and state mutations are inventoried as sinks, not just injection APIs
+- [ ] Identity/tenant and execution-authority changes are tracked across storage, queue, cache, and service boundaries
 - [ ] Below-scope source/sink pairs have compact impact rationales
 - [ ] Second-order sources (database reads of originally user-controlled data) are identified
 - [ ] Security library bypass paths are mapped
@@ -368,3 +378,4 @@ Write to `TARGET-{name}/`:
 - `completeness-audit.md` — Audit checklist with verification results
 
 Each taint path must reference exact file:line numbers.
+Give each path in `taint-paths.md` a stable lowercase anchor matching its ID, for example `<a id="p-export-01"></a>`, and list the associated EP IDs so coverage evidence can link directly to the trace.

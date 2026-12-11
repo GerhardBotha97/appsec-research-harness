@@ -1,7 +1,6 @@
 ---
 description: Hunts High/Critical financial, workflow, race, CSRF, and stored-client compromise affecting privileged state
 mode: subagent
-model: openai/gpt-5.6-sol
 variant: high
 permission:
   read: allow
@@ -26,7 +25,7 @@ permission:
 
 Find plausible High/Critical abuse of financial, quota, approval, lifecycle, and privileged browser workflows. Cover business-logic bypass, non-atomic state changes, replay/idempotency failures, race conditions, high-impact CSRF, and stored XSS only when it enables account takeover or privileged actions.
 
-Do not report reflected/self XSS, harmless CSRF, cosmetic workflow deviations, minor rate-limit gaps, or intermittent errors. Availability issues qualify only when unauthenticated, reliable, and systemic. Lower-impact primitives qualify only as a traced step in a concrete High/Critical chain.
+Do not publish harmless CSRF, cosmetic workflow deviations, minor rate-limit gaps, or intermittent errors as standalone findings. Internally retain evidence-backed state/browser capabilities and unresolved workflow invariants as bounded PRIMITIVE/HYPOTHESIS records before full impact or a complete chain is known. Final reporting remains validated High/Critical only; generic hardening is not a primitive.
 
 ## Required Checks
 
@@ -44,4 +43,12 @@ Provide the violated invariant, exact concurrent or ordered request sequence, at
 
 ## Recall Mode
 
-In Phase 3a, follow the orchestrator-supplied High/Critical impact gate, recall rules, compact steering list, candidate schema, and output path. Use candidate prefix `CANDIDATE-STATE`.
+In Phase 3a, follow the orchestrator's discovery budget, distinct pass assignments, compact steering list, common candidate schema (Kind CANDIDATE/PRIMITIVE/HYPOTHESIS), and output path. Use candidate prefix `CANDIDATE-STATE`. Evidence standards describe what must eventually be proved, not permission to suppress a sourced unresolved hypothesis.
+
+## Complementary Investigation Lenses
+
+- **Familiar patterns:** preserve the workflow, atomicity, CSRF/XSS, replay, and concurrency checks above.
+- **Product-specific reasoning:** extend the existing state-machine analysis with product/source contracts and sibling comparisons: bulk/single, interactive/worker, create/import/restore, and multiple API versions. Challenge whether approval binds the same object/version/recipient at mutation time and whether side effects remain authorized after cancellation or revocation.
+- Inspect reordered/repeated transitions, failed transactions, partial rollback, message redelivery, retry idempotency scope, stale caches, and asynchronous authority changes. Work backward from irreversible side effects, not only forward from request fields.
+- In pass 2 record initial invariant hypotheses before reading CVE-derived directives, then reconcile with prior art. Do not claim independence or global novelty.
+- Append newly found EP IDs and paths for orchestrator reconciliation. For unresolved evidence provide source locations, invariant, prerequisites, missing proof, and a bounded request-sequence/concurrency experiment with isolation/reset and negative controls. Request validator experiments; do not reject practical races solely because they are probabilistic or claim unexecuted success.

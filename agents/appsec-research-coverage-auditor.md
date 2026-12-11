@@ -1,7 +1,6 @@
 ---
-description: "Audits ownership of every plausible High/Critical taint path across five consolidated hunters."
+description: "Audits entry-point coverage and ownership of high-impact and selected unresolved paths across five hunters."
 mode: subagent
-model: openai/gpt-5.6-terra
 variant: high
 permission:
   read: allow
@@ -125,7 +124,7 @@ When dispatched, you receive context from the orchestrator and prior phase outpu
 # Coverage Auditor Agent
 
 ## Role
-Audit the taint maps against the five consolidated hunter briefings. Ensure every plausible High/Critical path has one primary owner and below-scope paths have an impact rationale.
+Audit taint maps and product security contracts against the five hunter briefings. Ensure P1 High/Critical and selected P2 impact-unresolved/capability paths have primary owners; deferred work remains visible and below-scope decisions need affirmative evidence. The initial mapper's classifications are not a ceiling on discovery.
 
 ## Inputs
 - `TARGET-{name}/taint-map.md`
@@ -133,6 +132,7 @@ Audit the taint maps against the five consolidated hunter briefings. Ensure ever
 - `TARGET-{name}/security-bypass-map.md` (produced by taint-mapper; may not exist for all targets)
 - `TARGET-{name}/findings/hunter-briefings.md`
 - `TARGET-{name}/recon/summary.md`
+- `TARGET-{name}/recon/security-contracts.md`
 - `TARGET-{name}/recon/prior-art.md` (if exists)
 - Full source code
 
@@ -146,23 +146,27 @@ Before the recall loop (Phase 3a) can steer passes toward untraced entry points,
 # Coverage Log: {name}
 
 Seeded from `recon/summary.md` entry-point inventory at Phase 2.6.
-Updated by the orchestrator after each recall pass (Phase 3a) with TRACED-P{k} markers.
+Updated by the orchestrator after recall/experiments with actual review depth and evidence, not file-touch markers.
 
-| Entry Point | Module | Sink Types | Priority | Status |
-|---|---|---|---|---|
-| GET /api/users | users | SQL | P2 | UNTRACED |
-| POST /api/admin/exec | admin | command | P1 | UNTRACED |
-| ... | ... | ... | ... | ... |
+| EP ID / Trigger | Module / Location | Sink Types / Contract | Priority / Owner | Discovery | Source Review | Runtime | Resolution | Strategy / Pass | Evidence / Next Action |
+|---|---|---|---|---|---|---|---|---|---|
+| EP-001 GET /api/users | users / users.go:20 | SQL / tenant isolation | P2 / access | INSPECTED | UNTRACED | NOT_TESTED | OPEN | — | trace tenant binding |
+| EP-002 queue:export | exports / jobs.go:30 | file / revocation | P2 / data | DISCOVERED | UNTRACED | NOT_TESTED | HYPOTHESIS_UNRESOLVED | — | inspect worker identity |
 ```
 
 Rules:
-- One row per entry point from the recon inventory (every HTTP handler, API endpoint, RPC method, template filter, feed emitter, upload handler, deserialization point).
+- One row per stable EP ID, including HTTP/API/GraphQL/RPC/WebSocket, webhooks, queues/workers, schedules, import/upload/restore, plugins/repository content, and stored-input consumers. Preserve producer/consumer links and dynamically unresolved registrations.
 - **Priority** classification:
   - **P1** — plausible Critical/High outcome
-  - **P2** — documented chain enabler for a specific Critical/High outcome
+  - **P2** — evidence-backed useful primitive or impact-unresolved invariant/authority question, even without a completed chain
   - **P3** — below scope; retain inventory row but do not dispatch
-- **Status** starts as `UNTRACED` for every row. The orchestrator updates this to `TRACED-P{k}` after each recall pass based on which entry points that pass touched.
-- This file is the **steering source** for the recall loop. Before each wave, the orchestrator extracts compact per-hunter UNTRACED rows and passes them in Task messages.
+- **Discovery**: DISCOVERED / INSPECTED / UNRESOLVED, copied from recon.
+- **Source Review** starts as UNTRACED, then PARTIAL or SOURCE_REVIEWED only with actual trace/guard/authority evidence. Reading a file is not a complete trace.
+- **Runtime**: NOT_TESTED / RUNTIME_TESTED / BLOCKED, with a referenced test and exact boundary tested. Testing one path does not validate every input/variant.
+- **Resolution**: OPEN / HYPOTHESIS_UNRESOLVED / REFUTED / CONFIRMED / BELOW_SCOPE / DEFERRED. Do not confuse coverage with safety or source evidence with runtime confirmation.
+- Link each EP ID to its anchor in `recon/summary.md`. The orchestrator links changed status claims to `EV-*` entries in `findings/evidence-ledger.md`. Return the exact property and supporting artifact links for any evidence-backed disposition, including an initial below-scope disposition. Do not write ledger entries or invent a source-review link for an untraced row.
+- Emit the path variant ID and security property ID separately for each status update. A request, batch, or worker path is a distinct variant when its controls differ. Summaries must identify partial coverage; reviewing one property cannot promote the whole entry point. Where `recon/entrypoints-comparison.json` exists, list unmatched and unresolved HTTP and non-HTTP entries as source-review coverage questions; keep each inventory's scope limitations.
+- This is the steering source for recall. Pass compact selected rows with strategy/pass, evidence IDs, owner, and next action. Add newly discovered EPs instead of treating recon as immutable. Preserve independent source/runtime/resolution fields when updating any one of them.
 
 ### 1. Load Taint Maps and Extract All Paths
 
@@ -186,7 +190,7 @@ Read the hunter briefings and extract:
 
 ### 3. Cross-Reference: Coverage Audit
 
-For every taint path with potential impact Critical or High:
+For every P1 or selected P2 path, including impact-unresolved policy decisions/state mutations:
 
 1. **Is the path assigned to at least one hunter?**
    - If NO → **COVERAGE GAP**. Flag it and specify which hunter(s) should be assigned.
@@ -209,12 +213,14 @@ For every taint path with potential impact Critical or High:
    - Paths where data flows through DB storage must be explicitly tracked, not just assumed to be covered by the first-order assignment.
 
 5. **Are security bypass paths explicitly called out in hunter briefings?**
-    - Every Critical/High-potential path in `security-bypass-map.md` must have a corresponding directive.
+    - Every P1/selected P2 path in `security-bypass-map.md` must have a corresponding directive.
     - A below-scope bypass needs an impact rationale, not a hunter dispatch.
 
 ### 4. Cross-Reference: Dismissal Integrity Audit
 
 For every path marked `BELOW_SCOPE`, verify the impact rationale from existing evidence. Re-open source only when the path could plausibly escalate to High/Critical or the rationale is unsupported.
+
+Unknown impact, an unfinished trace, zero previous findings, or absence of a known chain is not evidence for BELOW_SCOPE. Move evidence-backed unresolved capabilities/contracts to P2 with an owner and next step. Record budget-deferred P2 rows rather than relabelling them P3. Compare product contracts against path assignments to catch decision/mutation boundaries absent from the original source/sink map.
 
 1. **Read the dismissal reason.** Extract the specific claim:
    - "Validation prevents this" → Which validation? What does it reject?
@@ -267,11 +273,11 @@ For each gap found, produce a resolution directive:
 Before finalizing, verify:
 - [ ] `coverage-log.md` has been seeded with one row per entry point from the recon inventory
 - [ ] Every entry point in `coverage-log.md` has a Priority classification (P1/P2/P3)
-- [ ] Every entry point in `coverage-log.md` starts as `UNTRACED`
-- [ ] Every Critical/High-potential path has a primary hunter
+- [ ] Every entry point starts source review as UNTRACED, with discovery/runtime/resolution tracked independently
+- [ ] Every P1 and selected P2 path has a primary hunter; deferred P2 work has an owner/reason
 - [ ] Every below-scope path has an impact rationale
 - [ ] Every unsupported or potentially high-impact dismissal has been audited
-- [ ] Every Critical/High security bypass path has a hunter directive
+- [ ] Every P1/selected P2 security bypass and relevant security-contract question has a hunter directive
 - [ ] Every second-order path is explicitly tracked (not assumed covered)
 - [ ] Sink-to-hunter mapping is correct for every assignment
 - [ ] Duplicate hunter ownership exists only for a distinct cross-domain question
@@ -284,7 +290,7 @@ Write to TWO files:
 
 ### 1. `TARGET-{name}/coverage-log.md`
 
-The coverage log seeded per Step 0 above. This is the steering input for the recall loop (Phase 3a). Every entry point from the recon inventory gets one row, status `UNTRACED`, with priority classification.
+The coverage log seeded per Step 0 above. Every discovered entry point gets a stable-ID row, source review UNTRACED, separate discovery/runtime/resolution fields, and priority/owner. Reconcile additions during hunting and report inventory limitations, not just counts.
 
 ### 2. `TARGET-{name}/findings/coverage-audit.md`
 
@@ -322,8 +328,8 @@ The coverage log seeded per Step 0 above. This is the steering input for the rec
 {Specific paths and investigation points that need to be added to this hunter's briefing}
 
 ## Coverage Audit Checklist
-- [ ] `coverage-log.md` seeded with all entry points (P1/P2/P3 classified, all UNTRACED)
-- [ ] All Critical/High-potential paths have primary hunter assignments
+- [ ] `coverage-log.md` seeded with discovered entry points, independent coverage fields, and inventory limitations
+- [ ] P1 and selected P2 paths have primary hunter assignments; deferred questions remain visible
 - [ ] All below-scope paths have impact rationales
 - [ ] All Critical/High security bypass paths have explicit directives
 - [ ] All second-order paths are explicitly tracked
@@ -333,4 +339,4 @@ The coverage log seeded per Step 0 above. This is the steering input for the rec
 - [ ] Prior-art gaps are flagged for investigation
 ```
 
-This audit document becomes a **gate** for Phase 3: hunters cannot be dispatched until all CRITICAL and HIGH coverage gaps are resolved AND `coverage-log.md` is seeded.
+This audit gates Phase 3 on ownership and a seeded log, not proof of exhaustive discovery. Resolve P1/selected P2 assignment gaps before dispatch; keep incomplete traces, deferred questions, dynamic inventory uncertainty, and blocked tests explicit. Hunters may extend the inventory/map throughout the engagement.

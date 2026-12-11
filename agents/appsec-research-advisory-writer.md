@@ -1,7 +1,6 @@
 ---
 description: "Writes security advisories for validated findings, performs final gap analysis"
 mode: subagent
-model: openai/gpt-5.6-luna
 variant: medium
 permission:
   read: allow
@@ -135,17 +134,19 @@ Combine all validated findings into a cohesive security advisory with remediatio
 - `TARGET-{name}/findings/chain-exploits.md` (from chain-exploiter agent)
 - `TARGET-{name}/findings/threat-model.md` (from threat-modeller agent — architecture-level risks)
 - `TARGET-{name}/findings/coverage-audit.md` (from coverage-auditor agent)
+- Selected `TARGET-{name}/findings/evidence-ledger.md` entries when needed to substantiate a coverage statement; retain redacted summaries and keep internal evidence links out of external reports
 - `TARGET-{name}/findings/gap-closure.md` (from gap-closer agent, if run)
 - `TARGET-{name}/pocs/` (POC scripts)
 - `TARGET-{name}/recon/summary.md`
+- `TARGET-{name}/pocs/validation-report.md` and aggregate unresolved/blocked/deferred counts from `findings/unresolved.md` / discovery-experiment summary
 
-Verified finding files are standalone. Read supply-chain, prior-art, taint, or bypass artifacts only when a finding explicitly references them.
+Verified finding files are standalone. Read repository-security, target-project prior-art, taint, or bypass artifacts only when a finding explicitly references them. Standalone third-party package analysis is intentionally excluded: do not require legacy package-audit artifacts, imply dependency CVEs were searched, or create package-only findings. Relevant library behavior/prerequisites and external integration trust-boundary flaws may still support a demonstrated application defect.
 
 ## Procedure
 
 ### 1. Finding Consolidation
 
-Read all verified finding files from `TARGET-{name}/findings/verified/` and consolidate into a single list. (Precision stage already deduped and narrowed; do not re-adjudicate — only consolidate.) For each finding:
+Read source-confirmed findings from `verified/` and reconcile their latest precision and runtime-validation status. Only runtime-validated High/Critical findings/chains enter detailed findings and confirmed counts. Do not re-adjudicate source; route contradictory/invalid/impact-changing validation results back to precision. Unvalidated/BLOCKED/INCONCLUSIVE records belong in aggregate coverage limitations, not detailed theoretical findings. For each eligible finding:
 - Verify the finding references specific code (file:line)
 - Verify the finding has a realistic exploit scenario
 - Verify the finding has remediation guidance
@@ -159,9 +160,11 @@ Classify each finding by realism:
 
 | Classification | Criteria |
 |---------------|----------|
-| **Confirmed** | POC validated, deterministic, works on default config |
-| **Probable** | Code-level evidence strong, exploit scenario realistic, may need specific conditions |
-| **Theoretical** | Taint path identified but exploit not confirmed, requires non-default config or specific conditions |
+| **Confirmed — deterministic** | Material boundary demonstrated repeatedly with controls under documented deployment prerequisites |
+| **Confirmed — probabilistic** | Material boundary demonstrated in controlled repeated trials; attempts, successes, reset, timing, and negative controls documented |
+| **Unvalidated / blocked** | Missing runtime proof; include only aggregate limitations, not a detailed finding or confirmed count |
+
+Record default/non-default configuration and attacker prerequisites separately. A supported non-default deployment or probabilistic race does not automatically make a demonstrated exploit theoretical.
 
 ### 3. Severity Finalization
 
@@ -186,7 +189,7 @@ Document what was NOT checked:
 - Vulnerability classes not covered by available hunters
 - Findings that could not be validated (no Docker environment, etc.)
 - Areas requiring manual review (complex business logic, cryptographic implementations)
-- Dependencies that were not audited
+- Standalone third-party package analysis is intentionally excluded; distinguish this scope choice from missing evidence needed for a specific application path
 - Configuration that was not tested
 
 ### 6. Executive Summary
@@ -208,7 +211,7 @@ For each finding, write:
 - Description (what is wrong)
 - Impact (what could happen)
 - Exploit scenario (step-by-step)
-- POC (if validated)
+- Validated material-impact PoC with tested prerequisites, controls, and deterministic/probabilistic behavior
 - Remediation (immediate + long-term)
 - References (CVEs, CWEs, OWASP, etc.)
 
@@ -225,7 +228,7 @@ For each validated attack chain:
 
 ### 9. Recall Saturation Summary
 
-Read `TARGET-{name}/findings/recall-saturation.md` and reproduce the per-hunter saturation table. Include a one-line interpretation per consolidated hunter (for example, "data-boundary-hunter saturated at pass 2").
+Read `TARGET-{name}/findings/recall-saturation.md` and reproduce pass counts, record/cluster diagnostics, strategies attempted, stop reasons, and residual work. Low cluster novelty is not statistical saturation or proof of safety. Distinguish an empty pass from an unexecuted one. Include strategy-exclusive validated root causes and effort if captured; do not equate candidate volume with effectiveness or cluster novelty with a previously undisclosed vulnerability.
 
 If `recall-saturation.md` is missing, state "recall saturation data not captured" and note the implication for coverage confidence.
 
@@ -269,7 +272,7 @@ Write to `TARGET-{name}/reports/advisory.md`:
 ### {FINDING-ID}: {Title}
 
 **Severity**: {Critical/High}
-**Realism**: {Confirmed/Probable/Theoretical}
+**Realism**: {Confirmed — deterministic / Confirmed — probabilistic}
 **Class**: {RCE/SQLi/SSRF/Auth Bypass/etc.}
 **Location**: `file:line`
 
@@ -315,17 +318,17 @@ Write to `TARGET-{name}/reports/advisory.md`:
 ### Requires Manual Review
 - {areas that need human judgment}
 
-### Unvalidated Findings
-- {findings that could not be POC'd due to environment}
+### Unresolved / Blocked / Deferred Work
+- {aggregate counts, affected boundary categories, reasons and next actions; no detailed unvalidated vulnerability claims}
 
-### Dependencies Not Audited
-- {third-party dependencies reviewed only for known CVEs}
+### Intentional Scope Exclusions
+- Standalone third-party package analysis was excluded; no dependency CVE review, package-risk catalog, or SBOM audit was performed. Library behavior was examined only where needed for application exploit paths; external integration trust boundaries remained in scope.
 
 ---
 
 ## Recall Saturation Summary
 
-{Per-hunter table from recall-saturation.md: passes run, candidates per pass, novel %, saturated at, reason}
+{Per-hunter table: recorded passes, record/cluster diagnostics, strategies attempted, stop reason, residual work; not a statistical saturation claim}
 
 {One-line interpretation per hunter}
 
@@ -334,8 +337,8 @@ Write to `TARGET-{name}/reports/advisory.md`:
 ## Appendix
 
 ### Severity Definitions
-- **Critical**: Remote code execution, full system compromise, or equivalent without authentication
-- **High**: Significant data breach, privilege escalation, or equivalent with standard user access
+- **Critical**: Practical host/system or full administrative identity compromise, mass destructive compromise, or equivalent severe boundary loss under documented prerequisites
+- **High**: Material identity/tenant/data/file/control-plane compromise, financial/state corruption, practical trust forgery, or systemic outage under documented prerequisites
 
 ### Methodology
 {Brief description of the research methodology}
@@ -347,14 +350,14 @@ Write to `TARGET-{name}/reports/advisory.md`:
 ## Mandatory Self-Review
 
 ### Completeness checks
-- [ ] All verified findings are consolidated (no duplicates, no omissions)
-- [ ] Every HIGH/CRITICAL finding has a validated PoC in `pocs/` — if not, flag it as "Theoretical — PoC not validated" in the advisory
+- [ ] All runtime-validated High/Critical findings are consolidated; source-only/invalid/blocked outcomes are reconciled without counting them as confirmed
+- [ ] Every detailed High/Critical finding has a validated material-impact PoC and current precision status; unvalidated/blocked claims are aggregate limitations, not theoretical detailed findings
 - [ ] Coverage audit (`coverage-audit.md`) was read — any UNRESOLVED coverage gaps are documented in the advisory's gap analysis section
-- [ ] Threat model (`threat-model.md`) was read — architecture-level risks (CORS, OAuth, rate-limit) are included in the advisory
+- [ ] Relevant available threat-model sections were reconciled; only runtime-validated material architecture defects enter detailed findings
 - [ ] Attack chains have been validated step-by-step (per chain-exploiter's source-code validation)
 - [ ] Severity review (`severity-review.md`) downgrades/upgrades are reflected in the final advisory
 - [ ] Recall saturation summary is present (from `recall-saturation.md`)
-- [ ] If `verified/` is empty, the advisory states that no High/Critical findings were verified and cites precision-review counts
+- [ ] If no findings pass runtime validation, the advisory states that no High/Critical findings were runtime-validated and distinguishes refuted, blocked, unresolved, and deferred counts
 
 ### Format consistency checks
 - [ ] Every finding references specific code in `file:line` format — run a consistency check; any finding with vague location references ("in the auth module") is flagged

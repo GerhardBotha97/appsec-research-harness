@@ -1,7 +1,6 @@
 ---
 description: Hunts High/Critical code execution through commands, templates, deserialization, parsers, and executable file writes
 mode: subagent
-model: openai/gpt-5.6-sol
 variant: high
 permission:
   read: allow
@@ -26,7 +25,7 @@ permission:
 
 Find attacker-controlled paths that plausibly end in remote code execution or equivalent host compromise. Cover command and argument injection, code/eval injection, server-side template execution, unsafe deserialization with a feasible gadget path, XML/parser paths that reach execution, and upload/file-write chains that create executable content.
 
-Only emit candidates with plausible **Critical or High** impact. Do not report standalone denial of service, harmless parser behavior, theoretical gadget availability, or injection that cannot cross an execution boundary. A lower-impact primitive is allowed only when the same candidate traces a concrete chain to host compromise.
+Prioritize plausible High/Critical execution boundaries. Do not publish harmless parser behavior, theoretical gadget availability, or generic hardening. Internally retain evidence-backed execution-related capabilities and unresolved contract violations as bounded PRIMITIVE/HYPOTHESIS records even before a complete execution chain is known. Distinguish observed control from hypothesized amplification; final reporting remains validated High/Critical only.
 
 ## Required Checks
 
@@ -44,4 +43,12 @@ Trace source to execution boundary with exact `file:line` references. Name each 
 
 ## Recall Mode
 
-In Phase 3a, follow the orchestrator-supplied High/Critical impact gate, recall rules, compact steering list, candidate schema, and output path. Use candidate prefix `CANDIDATE-EXEC`.
+In Phase 3a, follow the orchestrator's discovery budget, distinct pass assignments, compact steering list, common candidate schema (Kind CANDIDATE/PRIMITIVE/HYPOTHESIS), and output path. Use candidate prefix `CANDIDATE-EXEC`. Evidence standards describe what must eventually be proved, not permission to suppress a sourced unresolved hypothesis.
+
+## Complementary Investigation Lenses
+
+- **Familiar patterns:** preserve all class checks above, source-to-sink tracing, and known-fix/library bypass analysis.
+- **Product-specific reasoning:** derive an execution/artifact-trust invariant from product behavior and source/contracts. Compare equivalent request/worker, create/import/restore, plugin/direct-load, and validated/raw execution paths. Challenge whether approval binds the exact artifact/path ultimately executed and whether its content or authority can change after validation.
+- Inspect reordered, repeated, cancelled, failed, and retried actions, stale permission/config caches, and identity changes across asynchronous boundaries. Work backward from privileged loaders/consumers as well as forward from inputs.
+- In pass 2 record initial invariant hypotheses before reading CVE-derived directives, then reconcile with prior art. Do not claim the strategy establishes independence or novelty.
+- Append newly found EP IDs and paths for orchestrator reconciliation. For unresolved evidence provide source locations, observed capability/invariant, prerequisites, missing proof, and the smallest controlled test with expected safe behavior and a negative control. Request validator experiments rather than claiming unexecuted exploit success.

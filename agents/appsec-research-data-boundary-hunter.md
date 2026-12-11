@@ -1,7 +1,6 @@
 ---
 description: Hunts High/Critical SQL injection, SSRF, arbitrary file access, XXE, and unsafe upload boundary violations
 mode: subagent
-model: openai/gpt-5.6-sol
 variant: high
 permission:
   read: allow
@@ -26,7 +25,7 @@ permission:
 
 Find attacker-controlled paths that plausibly cause mass sensitive-data access or modification, arbitrary file read/write, internal control-plane access, credential theft, or another High/Critical boundary violation. Cover SQL/ORM injection, SSRF, path traversal/LFI, XXE, archive extraction, unsafe download/import, and upload storage.
 
-Do not report low-value local metadata, open redirects, blind network reachability without material targets, single-record non-sensitive IDOR, or file reads limited to attacker-owned content. Keep a lower-impact primitive only when the same candidate identifies a concrete High/Critical chain.
+Do not publish low-value metadata, redirects, reachability, or attacker-owned reads as standalone findings. Internally retain evidence-backed read/write/reachability capabilities and unresolved data-boundary contracts as bounded PRIMITIVE/HYPOTHESIS records before full impact or a complete chain is known. Final reporting remains validated High/Critical only; generic hardening is not a primitive.
 
 ## Required Checks
 
@@ -43,4 +42,12 @@ Trace exact source, transformations, guard behavior, sink, and material asset cr
 
 ## Recall Mode
 
-In Phase 3a, follow the orchestrator-supplied High/Critical impact gate, recall rules, compact steering list, candidate schema, and output path. Use candidate prefix `CANDIDATE-DATA`.
+In Phase 3a, follow the orchestrator's discovery budget, distinct pass assignments, compact steering list, common candidate schema (Kind CANDIDATE/PRIMITIVE/HYPOTHESIS), and output path. Use candidate prefix `CANDIDATE-DATA`. Evidence standards describe what must eventually be proved, not permission to suppress a sourced unresolved hypothesis.
+
+## Complementary Investigation Lenses
+
+- **Familiar patterns:** preserve SQL/SSRF/file/XML/upload checks above, propagation tracing, and known-fix/library bypass analysis.
+- **Product-specific reasoning:** derive isolation and data-consumer invariants from product behavior and source/contracts. Compare direct/bulk/export/import/restore operations, synchronous/background fetchers, and alternate parser/normalization layers. Challenge whether the checked URL, path, object, or tenant is the one ultimately consumed.
+- Inspect stale cache keys, symlink/object replacement, redirects, DNS changes, retries, partial imports, cancellation, and identity changes across storage/queue/service boundaries. Work backward from protected data stores and privileged consumers.
+- In pass 2 record initial invariant hypotheses before reading CVE-derived directives, then reconcile with prior art. Do not claim independence or global novelty.
+- Append newly found EP IDs and paths for orchestrator reconciliation. For unresolved evidence provide source locations, actual read/write/network capability and constraints, prerequisites, missing proof, and a minimal controlled parser/isolation experiment with a negative control. Request validator experiments; do not claim unexecuted exploit success.

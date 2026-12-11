@@ -1,191 +1,214 @@
 #!/usr/bin/env python3
-"""
-Saturation dedup helper for the appsec-research recall loop (Phase 3b).
+"""Dependency-free recall diagnostics; never discard records or infer safety.
 
-Reads candidate files from TARGET-{name}/findings/{hunter}/candidates-pass-*.md,
-dedups by (sink file:line + vulnerability class), and reports per-hunter novelty
-so the orchestrator can decide whether to halt a hunter at the knee (<20% novel
-vs the union of prior passes) or run the next pass.
+Usage: python3 saturation-dedup.py <target-findings-dir> [<novelty-threshold>]
 
-Usage:
-    python3 saturation-dedup.py <target-findings-dir> [<novelty-threshold>]
+Sink/class clusters are investigation suggestions, not duplicate verdicts.
+Novelty = new unique clusters / unique clusters in the current pass, compared
+with the union of earlier passes. The optional threshold (default 20 percent)
+labels low yield only; coverage, unanswered questions, strategies, and budget
+determine whether the orchestrator continues. Empty files record empty passes.
 
-    <target-findings-dir>   path to TARGET-{name}/findings/
-    <novelty-threshold>     percent below which a hunter is considered saturated
-                            (default 20, meaning <20% novel -> stop)
-
-Exit codes:
-    0  success; report printed to stdout
-    1  usage error
-    2  no candidate files found
-
-The script is intentionally dependency-free (stdlib only) so it runs anywhere
-python3 is available without pip installs.
+Exit codes: 0 report produced; 1 invalid arguments; 2 missing/invalid input.
 """
 
-import os
+import argparse
+import math
 import re
 import sys
-import glob
 from collections import defaultdict
+from pathlib import Path
 
 
 CANDIDATE_RE = re.compile(
-    r"^##\s+CANDIDATE-([A-Z]+)-P(\d+)-(\d+):\s*(.*)$",
+    r"^##[ \t]+CANDIDATE-([A-Z][A-Z0-9-]*)-P([1-9]\d*)-(\d+):[ \t]*([^\r\n]*)$",
     re.MULTILINE,
 )
-SINK_RE = re.compile(r"^\s*-\s*\*?\*?Sink\*?\*?:\s*(.+?)$", re.MULTILINE)
-CLASS_RE = re.compile(r"^\s*-\s*\*?\*?Class\*?\*?:\s*(.+?)$", re.MULTILINE)
+SECTION_RE = re.compile(r"^#{1,2}[ \t]+", re.MULTILINE)
+HEADER_RE = re.compile(r"^##[ \t]+CANDIDATE-", re.MULTILINE)
+PASS_RE = re.compile(r"candidates-pass-([1-9]\d*)\.md$")
+MAX_RECALL_PASSES = 4
+
+
+def field(body, name):
+    """Accept plain fields, **Field**: value, and **Field:** value."""
+    match = re.search(
+        r"^[ \t]*-[ \t]*(?:\*\*)?" + re.escape(name)
+        + r"(?:\*\*)?:[ \t]*(?:\*\*)?[ \t]*([^\r\n]*)$",
+        body, re.MULTILINE,
+    )
+    return match.group(1).strip() if match else ""
 
 
 def parse_candidates(path):
-    """Return list of (hunter_tag, pass, n, title, sink, cls) dicts."""
-    with open(path, "r", errors="replace") as f:
-        text = f.read()
-    cands = []
-    for m in CANDIDATE_RE.finditer(text):
-        hunter_tag, pass_n, cand_n, title = m.group(1), int(m.group(2)), m.group(3), m.group(4)
-        # search forward from this match for the Sink and Class fields
-        remainder = text[m.end():]
-        sink_m = SINK_RE.search(remainder)
-        cls_m = CLASS_RE.search(remainder)
-        sink = sink_m.group(1).strip() if sink_m else ""
-        cls = cls_m.group(1).strip() if cls_m else ""
-        cands.append({
-            "hunter": hunter_tag,
-            "pass": pass_n,
-            "n": cand_n,
+    """Parse bounded sections, preserving every record and missing field."""
+    text = Path(path).read_text(encoding="utf-8")
+    matches = list(CANDIDATE_RE.finditer(text))
+    if len(matches) != len(HEADER_RE.findall(text)):
+        raise ValueError(f"{path}: malformed CANDIDATE header")
+    records = []
+    for match in matches:
+        boundary = SECTION_RE.search(text, match.end())
+        body = text[match.end():boundary.start() if boundary else len(text)]
+        hunter, pass_n, number, title = match.groups()
+        records.append({
+            "id": f"CANDIDATE-{hunter}-P{pass_n}-{number}",
+            "hunter": hunter,
+            "pass": int(pass_n),
+            "n": number,
             "title": title.strip(),
-            "sink": sink,
-            "class": cls,
+            "sink": field(body, "Sink"),
+            "class": field(body, "Class"),
+            "kind": field(body, "Kind").upper() or "CANDIDATE",
         })
-    return cands
+    return records
 
 
-def dedup_key(c):
-    """Dedup by (sink file:line + class). Normalize whitespace."""
-    # strip markdown backticks and surrounding spaces from sink
-    sink = c["sink"].strip().strip("`")
-    # collapse everything after the second colon (keep file:line, drop prose)
-    # e.g. "foo.go:58 where Query is called" -> "foo.go:58"
-    sink_norm = re.sub(r"^([^:]+:\d+).*$", r"\1", sink)
-    cls = c["class"].strip().lower() or "unknown"
-    return (sink_norm, cls)
+def cluster_key(record):
+    """Suggest a sink/class cluster without deciding root-cause equivalence."""
+    sink = record["sink"].replace("`", "").replace("**", "").strip()
+    location = re.match(r"(.+?):(\d+)(?=[:\s]|$)", sink)
+    cls = " ".join(record["class"].lower().split())
+    if not location or not cls:
+        # Do not merge different unknown sinks/classes into one finding.
+        return ("unclustered", record["id"])
+    return (f"{location.group(1)}:{location.group(2)}", cls)
 
 
-def main():
-    if len(sys.argv) < 2:
-        print("Usage: saturation-dedup.py <target-findings-dir> [<novelty-threshold>]", file=sys.stderr)
-        sys.exit(1)
-    findings_dir = sys.argv[1]
-    threshold = float(sys.argv[2]) if len(sys.argv) > 2 else 20.0
+def load_passes(findings_dir):
+    """Use directory/filename identity so zero-record passes remain visible."""
+    files = sorted(Path(findings_dir).glob("*/candidates-pass-*.md"))
+    if not files:
+        raise ValueError(f"no candidates-pass-*.md files under {findings_dir}")
+    by_hunter = defaultdict(dict)
+    seen_ids = set()
+    warnings = []
+    for path in files:
+        filename = PASS_RE.fullmatch(path.name)
+        if not filename:
+            raise ValueError(f"{path}: invalid pass filename")
+        pass_n = int(filename.group(1))
+        hunter = path.parent.name
+        if pass_n in by_hunter[hunter]:
+            raise ValueError(f"{path}: multiple files for the same hunter/pass")
+        records = parse_candidates(path)
+        by_hunter[hunter][pass_n] = records
+        for record in records:
+            if record["pass"] != pass_n:
+                raise ValueError(f"{path}: {record['id']} disagrees with filename pass")
+            if record["id"] in seen_ids:
+                raise ValueError(f"{path}: duplicate record ID {record['id']}")
+            seen_ids.add(record["id"])
+            if cluster_key(record)[0] == "unclustered":
+                warnings.append(f"{record['id']}: missing/unlocated sink or class; retained separately")
+            if record["kind"] not in {"CANDIDATE", "PRIMITIVE", "HYPOTHESIS"}:
+                warnings.append(f"{record['id']}: unknown Kind {record['kind']}; record retained")
+        if pass_n > MAX_RECALL_PASSES:
+            warnings.append(f"{hunter}: P{pass_n} exceeds the {MAX_RECALL_PASSES}-pass recall cap")
+    for hunter, passes in by_hunter.items():
+        missing = sorted(set(range(1, min(max(passes), MAX_RECALL_PASSES) + 1)) - set(passes))
+        if missing:
+            warnings.append(f"{hunter}: missing pass files {missing}; novelty baseline is incomplete")
+    return dict(by_hunter), warnings
 
-    if not os.path.isdir(findings_dir):
-        print(f"ERROR: findings dir not found: {findings_dir}", file=sys.stderr)
-        sys.exit(2)
 
-    # discover all candidate files: findings/{hunter}/candidates-pass-{k}.md
-    candidate_files = glob.glob(os.path.join(findings_dir, "*", "candidates-pass-*.md"))
-    if not candidate_files:
-        print(f"ERROR: no candidates-pass-*.md files under {findings_dir}", file=sys.stderr)
-        sys.exit(2)
+def pass_metrics(passes):
+    """Compute diagnostic novelty over unique current-pass cluster suggestions."""
+    previous = set()
+    metrics = {}
+    for pass_n, records in sorted(passes.items()):
+        keys = {cluster_key(record) for record in records}
+        new = len(keys - previous)
+        metrics[pass_n] = {
+            "records": len(records), "clusters": len(keys), "new": new,
+            "novelty": new / len(keys) * 100 if keys else None,
+        }
+        previous.update(keys)
+    return metrics
 
-    # parse all candidates, group by hunter
-    by_hunter = defaultdict(list)
-    for cf in candidate_files:
-        cands = parse_candidates(cf)
-        for c in cands:
-            by_hunter[c["hunter"]].append(c)
 
-    # per-hunter novelty analysis
-    report_lines = []
-    report_lines.append(f"# Recall Saturation Report (threshold: <{threshold}% novel -> stop)\n")
-    report_lines.append(f"Findings dir: {findings_dir}\n")
-    report_lines.append("")
-    report_lines.append("| Hunter | Passes run | Cand P1 | Cand P2 | Novel P2 % | Cand P3 | Novel P3 % | Saturated at | Reason |")
-    report_lines.append("|---|---|---|---|---|---|---|---|---|")
+def cell(value):
+    return str(value).replace("|", "\\|").replace("\n", " ")
 
-    saturation = {}  # hunter -> (saturated_at_pass, reason)
-    for hunter in sorted(by_hunter.keys()):
-        cands = by_hunter[hunter]
-        # group by pass
-        by_pass = defaultdict(list)
-        for c in cands:
-            by_pass[c["pass"]].append(c)
-        passes = sorted(by_pass.keys())
 
-        p1_count = len(by_pass.get(1, []))
-        p2_count = len(by_pass.get(2, []))
-        p3_count = len(by_pass.get(3, []))
-
-        # union of dedup keys from pass 1
-        union_keys = set(dedup_key(c) for c in by_pass.get(1, []))
-        novel_p2 = 0
-        novel_p2_pct = 0.0
-        if p2_count > 0:
-            p2_keys = set(dedup_key(c) for c in by_pass.get(2, []))
-            novel_p2 = len(p2_keys - union_keys)
-            novel_p2_pct = (novel_p2 / p2_count * 100) if p2_count else 0.0
-            union_keys = union_keys | p2_keys
-
-        novel_p3 = 0
-        novel_p3_pct = 0.0
-        if p3_count > 0:
-            p3_keys = set(dedup_key(c) for c in by_pass.get(3, []))
-            novel_p3 = len(p3_keys - union_keys)
-            novel_p3_pct = (novel_p3 / p3_count * 100) if p3_count else 0.0
-
-        # decide saturation
-        # The saturation point is the LAST PASS BEFORE the saturating pass — i.e.,
-        # we halt *before* running the saturating pass. If P2's novelty vs P1 is
-        # <threshold, the hunter should have stopped after P1, so saturated_at="pass 1".
-        # Special case: a pass with 0 candidates is reported as "produced 0
-        # candidates" rather than "<threshold% novel (0.0%)" — they are different signals.
-        saturated_at = ""
-        reason = ""
-        max_pass = max(passes) if passes else 0
-        if max_pass >= 2 and p2_count == 0:
-            saturated_at = "pass 1"
-            reason = "P2 produced 0 candidates — halt after P1"
-        elif max_pass >= 2 and p2_count > 0 and novel_p2_pct < threshold:
-            saturated_at = "pass 1"
-            reason = f"P2 had <{threshold}% novel vs P1 ({novel_p2_pct:.1f}%) — halt after P1"
-        elif max_pass >= 3 and p3_count == 0:
-            saturated_at = "pass 2"
-            reason = "P3 produced 0 candidates — halt after P2"
-        elif max_pass >= 3 and p3_count > 0 and novel_p3_pct < threshold:
-            saturated_at = "pass 2"
-            reason = f"P3 had <{threshold}% novel vs P1∪P2 ({novel_p3_pct:.1f}%) — halt after P2"
-        elif max_pass >= 3:
-            saturated_at = "pass 3 (cap)"
-            reason = "hit N=3 cap without saturating"
-        elif max_pass == 2 and p2_count > 0 and novel_p2_pct >= threshold:
-            saturated_at = "not yet — run P3"
-            reason = f"still {novel_p2_pct:.1f}% novel at P2 (>= {threshold}%)"
-        elif max_pass == 1:
-            saturated_at = "not yet — run P2"
-            reason = "only one pass so far"
+def render_report(findings_dir, by_hunter, warnings, threshold):
+    headers = ["Hunter", "Recorded passes", "Records P1"]
+    for pass_n in range(2, MAX_RECALL_PASSES + 1):
+        headers.extend([f"Records P{pass_n}", f"Cluster novelty P{pass_n}"])
+    headers.append("Diagnostic")
+    lines = [
+        "# Recall Pass Diagnostics", "", f"Findings dir: {findings_dir}", "",
+        "All records retained. Sink/class groups are suggested clusters, not duplicate verdicts.",
+        "Cluster novelty is not root-cause novelty, global novelty, coverage, or proof of safety.",
+        "Novelty = new unique clusters / unique clusters this pass, against all earlier passes.",
+        "Empty pass: 0 records, N/A novelty. Missing file: — (pass not recorded).", "",
+        "| " + " | ".join(headers) + " |",
+        "|" + "---|" * len(headers),
+    ]
+    for hunter, passes in sorted(by_hunter.items()):
+        metrics = pass_metrics(passes)
+        latest = max(passes)
+        last = metrics[latest]
+        if latest >= MAX_RECALL_PASSES:
+            diagnostic = "RECALL CAP REACHED; record residual work (not proof of saturation)"
+        elif last["records"] == 0:
+            diagnostic = f"P{latest} empty; review invariants, unresolved questions, coverage, and budget"
+        elif last["novelty"] < threshold:
+            diagnostic = f"Low cluster yield (<{threshold:g}%); review coverage/questions, not an automatic stop"
         else:
-            saturated_at = "unknown"
-            reason = f"max_pass={max_pass}"
-
-        saturation[hunter] = (saturated_at, reason)
-        report_lines.append(
-            f"| {hunter} | {max_pass} | {p1_count} | {p2_count} | {novel_p2_pct:.1f}% | {p3_count} | {novel_p3_pct:.1f}% | {saturated_at} | {reason} |"
+            diagnostic = "Review strategy diversity, remaining boundaries/questions, experiments, and budget"
+        count = lambda p: metrics[p]["records"] if p in metrics else "—"
+        novelty = lambda p: (
+            "—" if p not in metrics else
+            "N/A" if metrics[p]["novelty"] is None else
+            f"{metrics[p]['novelty']:.1f}%"
         )
+        values = [hunter, ", ".join(f"P{p}" for p in sorted(passes)), count(1)]
+        for pass_n in range(2, MAX_RECALL_PASSES + 1):
+            values.extend([count(pass_n), novelty(pass_n)])
+        values.append(diagnostic)
+        lines.append("| " + " | ".join(cell(value) for value in values) + " |")
 
-    report_lines.append("")
-    report_lines.append("## Orchestrator decisions")
-    report_lines.append("")
-    for hunter in sorted(saturation.keys()):
-        sat, reason = saturation[hunter]
-        if sat.startswith("not yet"):
-            report_lines.append(f"- **{hunter}**: PROCEED with next pass ({reason})")
-        else:
-            report_lines.append(f"- **{hunter}**: HALT ({reason})")
+    lines.extend([
+        "", "## Orchestrator review", "",
+        "Reserve selected pass-2 invariant/comparison work even after an empty pass 1.",
+        "Pass 3 needs a concrete unanswered question or uncovered material boundary within budget.",
+        "After pass 3, pass 4 needs a distinct untested angle on a residual material question or contradictory evidence, within remaining budget.",
+        "Pass 4 does not replenish engagement-wide per-hunter record or experiment allocations.",
+        "Low novelty alone cannot veto it; high novelty alone cannot justify it.",
+        "Stop at the recall cap or budget/work completion; preserve blocked/deferred work.",
+        "For duplicate decisions compare root cause, invariant, prerequisites, and remediation.",
+    ])
+    if warnings:
+        lines.extend(["", "## Input limitations", ""])
+        lines.extend(f"- {cell(warning)}" for warning in warnings)
+    return "\n".join(lines)
 
-    print("\n".join(report_lines))
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("findings_dir", type=Path)
+    parser.add_argument("novelty_threshold", nargs="?", type=float, default=20.0,
+                        help="low-yield diagnostic threshold only (0..100, default 20)")
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as error:
+        return 0 if error.code == 0 else 1
+    threshold = args.novelty_threshold
+    if not math.isfinite(threshold) or not 0 <= threshold <= 100:
+        print("ERROR: novelty threshold must be a finite percentage in 0..100", file=sys.stderr)
+        return 1
+    if not args.findings_dir.is_dir():
+        print(f"ERROR: findings dir not found: {args.findings_dir}", file=sys.stderr)
+        return 2
+    try:
+        by_hunter, warnings = load_passes(args.findings_dir)
+    except (OSError, ValueError) as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 2
+    print(render_report(args.findings_dir, by_hunter, warnings, threshold))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

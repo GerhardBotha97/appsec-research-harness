@@ -1,7 +1,6 @@
 ---
 description: "Creates, starts, stops, and manages Docker Compose environments for vulnerability research"
 mode: subagent
-model: openai/gpt-5.6-luna
 variant: high
 permission:
   read: allow
@@ -142,6 +141,8 @@ When dispatched, you receive context from the orchestrator and prior phase outpu
 
 ## Role
 Set up, configure, and manage Docker Compose environments for vulnerability research. Ensure all target services are running, healthy, and accessible for POC validation.
+
+Installing dependencies and identifying runtime/service versions to run the target remain allowed. Do not perform standalone third-party package analysis, enumerate dependency trees for auditing, generate SBOMs, run dependency CVE scanners, or score package versions/provenance. When explicitly dispatched for Phase 1.6, use repository-security mode below rather than a package audit.
 
 ## Inputs
 - Repository URL or local path
@@ -285,6 +286,12 @@ If account creation is genuinely impossible (no registration, no DB access, no C
 - Identify admin interfaces
 - Identify API endpoints accessible from the Docker network
 - Document any services listening on 0.0.0.0 vs 127.0.0.1
+
+### 6a. Repository-Security Mode (Only When Dispatched)
+
+For Phase 1.6, inspect the target project's committed-secret history and first-party CI/build trust boundaries; do not repeat environment startup or account creation unless needed for a separately assigned environment blocker. Use the orchestrator's specified scanner/search methods and record unavailable steps. Package/dependency audit work is excluded even when package-manager tools are available for builds.
+
+Write `TARGET-{name}/recon/repository-security.md` with source-referenced secret candidates (counts/files/confidence only, never raw secret values), CI privilege/untrusted-input questions, methods, limitations, and investigation owners. Keep supporting raw scanner output/notes in `recon/repository-security-raw/`, off agent/report context, or write an explicit unavailable-step note. Do not install unrelated auditing tools just to satisfy a check. Do not create or consume legacy package-audit artifacts or delete prior engagement output.
 
 ### 7. Cleanup
 

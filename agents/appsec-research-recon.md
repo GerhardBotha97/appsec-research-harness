@@ -1,8 +1,7 @@
 ---
 description: "Reconnaissance: clones target, identifies tech stack, maps auth and security middleware"
 mode: subagent
-model: openai/gpt-5.6-terra
-variant: medium
+variant: high
 permission:
   read: allow
   glob: allow
@@ -143,6 +142,8 @@ When dispatched, you receive context from the orchestrator and prior phase outpu
 ## Role
 Perform comprehensive reconnaissance of the target application. Map all attack surfaces, document technology stack, identify authentication mechanisms, and catalog security-relevant configuration. This is the foundation for all subsequent phases.
 
+Scope is first-party application security. Do not independently audit installed/vendored third-party packages, enumerate dependency trees, generate SBOMs, scan dependency CVEs, or score package provenance/version risks. Library behavior may be checked only to establish an application path, guard guarantee, or concrete exploit prerequisite. Preserve external API/webhook/identity-provider trust-boundary mapping and target-project prior-art review.
+
 ## Inputs
 - Repository URL or local path
 - Target name
@@ -163,39 +164,17 @@ Identify and document:
 - **Web Server**: Nginx, Apache, Caddy, built-in (Go net/http, Flask, etc.)
 - **Container/Runtime**: Docker, Kubernetes, serverless, etc.
 
-### 2. Dependency Audit (Digest Only)
+### 2. Stack and Runtime Context (Identification Only)
 
-Inventory manifests and lockfiles for stack identification, but do not duplicate the deterministic Phase 1.6 audit. If `recon/supply-chain.md` already exists, reference it; otherwise leave the supply-chain section pending for Phase 1.6.
+Read manifests, startup code, and deployment configuration only as needed to identify the stack, entry-point registration mechanisms, and runtime/service prerequisites. Note relevant framework/runtime/service versions when known; do not build a direct/transitive package catalog, run package vulnerability scanners, or turn missing lockfiles/unpinned versions into risk findings.
 
-In `summary.md`, include:
-- Direct dependencies with versions (from lockfile/manifest)
-- Notable transitive dependencies (known-vulnerable versions, unused, or introducing new attack surface such as a serialization/template/JWT library)
-- Supply-chain risk indicators:
-  - Dependencies pinned to git commits/branches instead of version tags
-  - `allow-any` version ranges (`*`, `latest`)
-  - Dependencies from private registries without integrity verification
-  - Lockfile missing or not committed
-  - Known typosquatting targets
-- A one-line risk profile per notable dependency: "bespoke code" vs "thin wrapper around third-party lib"
-- A pointer to `recon/supply-chain.md` when Phase 1.6 has produced it
-
-Read these manifests to build the digest:
-```
-# Go
-cat go.mod go.sum
-# Node.js
-cat package.json package-lock.json
-# Python
-cat requirements.txt Pipfile pyproject.toml
-# Java
-cat pom.xml build.gradle
-# Ruby
-cat Gemfile Gemfile.lock
-```
+In `summary.md`, include only runtime/service context relevant to the application's behavior and testing, and explicitly state that standalone third-party package analysis is excluded. Reference `recon/repository-security.md` when available for first-party secret and CI/build checks; do not duplicate its raw output. Existing package-audit reports from older engagements do not need to be read or recreated.
 
 ### 3. Entry Point Mapping
 
-For each HTTP handler / API endpoint, document:
+Inventory HTTP handlers and alternate API versions/methods, GraphQL resolvers, RPC methods, WebSocket messages, incoming webhooks, upload/import/restore paths, plugin hooks, repository-controlled content, queue consumers, scheduled jobs, and background workers. Include stored-input consumers even when another entry point originally persisted the input. Record registration sites and dynamically loaded modules; framework route output can corroborate source enumeration when available.
+
+Give every entry point a stable `EP-*` ID and an explicit lowercase anchor in `recon/summary.md`, for example `<a id="ep-001"></a>EP-001`. Record trigger/protocol, handler and registration `file:line`, module, attacker-controlled inputs (including persisted fields), required privileges, execution identity/tenant, and discovery status (`DISCOVERED`, `INSPECTED`, or `UNRESOLVED`). Link consumers to their producing entry-point IDs when known. For HTTP routes, additionally document:
 
 ```markdown
 | Method | Path | Auth Required | Handler | Module | Input Sources | Notes |
@@ -226,6 +205,14 @@ rg "Route::|\\$app->|\\$router->" --type php
 # Ruby (Rails)
 rg "resources|get|post|put|delete|patch" routes.rb
 ```
+
+Do not limit enumeration to those patterns. Search the target's own queue/cron/plugin registrations, dispatch tables, resolver schemas, and import consumers. Document unsupported mechanisms, excluded modules, dynamic registrations, and inventory uncertainty. A generated table or route count is not proof that every entry point has been found.
+
+For defensive review quality, export entries from all in-scope trigger types as `recon/entrypoints-recon.json` using `~/.config/opencode/appsec-research-agents/scripts/REVIEW-QUALITY.md`. Include the revision, each EP ID, kind, execution scope, trigger, variant when needed, and evidence reference. Preserve ambiguous or dynamic registrations as unresolved. Freeze the recon export before viewing independent inventory evidence.
+
+### 3a. Product Security Contracts
+
+In a compact `recon/security-contracts.md`, derive security promises from product behavior and source, not just CVE patterns. For each relevant contract record: contract ID, protected asset, allowed actors/actions, required invariant, relevant components/entry points, and assumptions that could fail, with source references. Examples include tenant isolation, revocation applying to queued work, approvals binding the exact artifact executed, and restore not reviving obsolete privileges. Mark inferred contracts and unresolved product semantics explicitly. These are investigation inputs, not findings.
 
 ### 4. Authentication and Authorization Mapping
 
@@ -285,13 +272,14 @@ For each, note:
 - Where it is applied (globally, per-route, per-module)
 - Whether there are routes that bypass it
 
-### 7. Known CVE Search
+### 7. Target-Project Prior Art
 
-Search for known CVEs in:
+Search the target project's own prior security research:
 - The project itself: `site:cve.mitre.org {project_name}`, `site:nvd.nist.gov {project_name}`
 - The project's GitHub Security Advisories
 - The project's issue tracker for security-related bugs
-- All dependencies identified in step 2
+
+Do not enumerate dependency advisories. Known-pattern reasoning and verification of application fixes/wrapper bypasses remain in scope, but version matches alone are not application findings.
 
 ### 8. Module/Package Boundary Map
 
@@ -341,7 +329,13 @@ Write to `TARGET-{name}/recon/summary.md`:
 - Auth Library: {name}
 
 ## Entry Points
-{table of all endpoints}
+{stable-ID inventory of HTTP and non-HTTP entry points, registration/handler locations, inputs, privileges, execution identity/tenant, and discovery status}
+
+## Inventory Limitations
+{unresolved registrations, uninspected modules, exclusions, and enumeration methods used; do not claim exhaustive coverage from counts alone}
+
+## Security Contracts
+See `recon/security-contracts.md` for protected assets, permitted actions, invariants, and implementation assumptions.
 
 ## Authentication
 {description of auth mechanism, roles, permissions}
@@ -352,11 +346,9 @@ Write to `TARGET-{name}/recon/summary.md`:
 ## Configuration
 {security-relevant configuration findings}
 
-## Dependencies (Digest)
-{table of direct + notable transitive dependencies with versions and known CVEs}
-{supply-chain risk indicators found}
-{one-line risk profile per notable dependency: bespoke vs thin wrapper}
-See `recon/supply-chain.md` after Phase 1.6 for deterministic SBOM, secret scan, and CI/build risk output.
+## Runtime Context and Scope
+{framework/runtime/services relevant to entry points and testing; standalone third-party package analysis is excluded}
+See `recon/repository-security.md` when available for first-party secret and CI/build checks.
 
 ## Module Map
 {module boundaries and trust relationships}
@@ -375,16 +367,17 @@ See `recon/supply-chain.md` after Phase 1.6 for deterministic SBOM, secret scan,
 
 ## Mandatory Self-Review
 
-- [ ] Every HTTP handler/API endpoint is cataloged
+- [ ] HTTP/API and non-HTTP registrations and stored-input consumers were searched; inventory limitations are explicit
+- [ ] Entry points have stable IDs, triggers, source locations, inputs, privileges, execution identity/tenant, and discovery status
+- [ ] `recon/security-contracts.md` records product-specific invariants independently of known vulnerability patterns
 - [ ] Authentication mechanism fully documented
 - [ ] All security middleware identified with coverage scope
-- [ ] All direct dependencies cataloged with versions
-- [ ] Notable transitive dependencies analyzed (digest; raw output in `recon/supply-chain.md`)
-- [ ] Known CVEs for project and dependencies searched
+- [ ] Relevant stack/runtime/service context identified without a direct/transitive package audit
+- [ ] Target-project advisories/prior security reports reviewed; dependency CVE searches excluded
 - [ ] Security-relevant configuration documented
 - [ ] Module boundaries and trust relationships mapped
-- [ ] Supply-chain risk indicators checked (lockfile committed, version pinning, typosquatting)
-- [ ] `recon/supply-chain.md` referenced if available (do not duplicate raw SBOM in summary)
+- [ ] Standalone third-party package analysis is explicitly excluded; integrations and relevant library-path behavior remain application scope
+- [ ] `recon/repository-security.md` referenced if available, without raw secrets or duplicate scans
 - [ ] `recon/diagrams/architecture.mmd` exists on disk
 - [ ] `recon/diagrams/data-flow.mmd` exists on disk
 - [ ] `recon/diagrams/trust-boundaries.mmd` exists on disk

@@ -1,7 +1,6 @@
 ---
 description: "Generates per-hunter briefings from taint maps, correlates CVE patterns, performs patch-bypass analysis"
 mode: subagent
-model: openai/gpt-5.6-terra
 variant: high
 permission:
   read: allow
@@ -125,13 +124,16 @@ When dispatched, you receive context from the orchestrator and prior phase outpu
 # Priority Agent
 
 ## Role
-Generate briefings for five consolidated impact hunters. Include only paths with plausible High/Critical impact or a concrete role in a High/Critical chain.
+Generate briefings for five consolidated hunters. Prioritize plausible High/Critical paths while reserving bounded investigation for evidence-backed primitives and `IMPACT_UNRESOLVED` security-contract violations. Do not require a completed exploit chain before assigning discovery work. High/Critical-only is the final reporting boundary, not a prerequisite for every investigation.
+
+Keep known-pattern and target-project patch-bypass review, but do not dispatch independent package/dependency audits, dependency CVE searches, or package-risk scoring. Library/wrapper behavior may be checked only where it establishes an actual first-party path, control guarantee, or exploit prerequisite.
 
 ## Inputs
 - `TARGET-{name}/taint-map.md`
 - `TARGET-{name}/taint-paths.md`
 - `TARGET-{name}/security-bypass-map.md` (produced by taint-mapper; may not exist for all targets)
 - `TARGET-{name}/recon/summary.md`
+- `TARGET-{name}/recon/security-contracts.md`
 - Full source code
 
 ## ⚠️ CRITICAL: Mandatory Patch Bypass Check
@@ -224,12 +226,14 @@ Cross-reference taint paths against known vulnerability patterns for the target'
 ### 3. Score and Rank Paths
 
 For each taint path, assign:
-- **Impact**: What happens if the path is exploitable? (`Critical`, `High`, or `BELOW_SCOPE`)
+- **Impact**: What happens if the path is exploitable? (`CRITICAL`, `HIGH`, `IMPACT_UNRESOLVED`, or supported `BELOW_SCOPE`)
 - **Likelihood**: How realistic is exploitation? Based on realism score + pattern match + flag-shaped input
 - **Security Bypass**: Does this path bypass a known security mechanism? (+1 priority level)
 - **Priority**: Impact × Likelihood × (Bypass multiplier)
 
-Exclude `BELOW_SCOPE` paths unless the briefing traces how they compose into a High/Critical chain. Assign one primary hunter per retained path and at most one secondary for a distinct boundary.
+Assign P1 to plausible High/Critical paths, P2 to useful primitives and evidence-backed impact-unresolved paths, and P3 to supported below-scope inventory. Give each retained path one primary hunter and at most one secondary for a distinct boundary. Unknown impact is not a P3 rationale. Where P2 exceeds the orchestrator's discovery budget, select by asset sensitivity, boundary differences, and testability; record deferred rows and owners.
+
+For every relevant hunter, provide two separate assignment sections: **Familiar patterns** (CVE/class checks and patch bypasses) and **Product-specific questions** (contract IDs, equivalent implementations to compare, lifecycle/authority assumptions, and missing evidence). The second section must be actionable without prior-art descriptions; hunters derive initial hypotheses from source/contracts before consulting CVE steering in pass 2. Keep known-pattern review and final prior-art checks intact.
 
 ### 4. Generate Hunter Briefings
 
@@ -277,7 +281,7 @@ Map taint path sink types to hunters:
 - If flag-shaped input reaches a command sink with plausible execution: assign to execution-hunter with P0 priority
 - If the taint path bypasses a known security mechanism: +1 priority level regardless of hunter
 - If a second-order taint path (DB → sink) is involved: add note about second-order nature
-- If final impact remains below High after the bypass multiplier: record `BELOW_SCOPE`; do not brief a hunter
+- Priority multipliers do not change severity. Retain evidence-backed capabilities or unresolved contract violations as P2; mark P3 only when impact/composition has a supported below-scope rationale.
 
 ## Output
 
