@@ -1,6 +1,8 @@
 # appsec-research-harness
 
-A 17-agent application security research harness for [opencode](https://opencode.ai), using five consolidated impact hunters and reporting only runtime-validated High/Critical findings.
+A **five-hunter** application security research harness for [opencode](https://opencode.ai), supported by 12 coordination/specialist roles (**17 OpenCode agent roles total**). It reports only runtime-validated High/Critical findings.
+
+> **Quick facts:** 5 hunters | 12 support roles | 17 OpenCode agent files. The hunters do discovery; the support roles coordinate, map, triage, validate, and report.
 
 The harness implements **inference fuzzing with recursive prompting**: recall and precision are split across two modes, relevant hunters run up to four clean-context walks steered by distinct investigation questions, and precision adjudicates the noisy candidate pool. Passes stop on selected-question resolution and budget, not on a fixed novelty percentage, and sink-specific hunters are skipped only after inventory and evidence-backed review confirm their attack surface is empty.
 
@@ -24,29 +26,38 @@ The harness automates the full vulnerability research lifecycle:
 14. **Phase 4 — PoC Validation**: Runtime validation per High/Critical finding, discovery experiments during hunting, targeted anti-PoCs for high-impact weak dismissals
 15. **Phase 5 — Advisory Writing**: High/Critical report with remediation, recall saturation summary, gap analysis, and honest coverage limitations
 
-## Agent Registry (17 agents)
+## Agent registry — 5 hunters, 17 OpenCode roles total
 
-| Phase | Agent | Specialization | Permission Tier |
+The harness has **exactly five hunter agents**. They perform vulnerability discovery. The other 12 OpenCode agents coordinate the engagement, map sources/sinks, triage, validate, and report; they are not hunters.
+
+### The five hunters
+
+| Hunter | Specialization | Permission Tier |
+|---|---|---|
+| `execution-hunter` | Command/code injection, SSTI, deserialization, executable writes | 1 — Hunter |
+| `access-control-hunter` | Auth bypass, IDOR, privilege escalation, tenant escape, account takeover | 1 — Hunter |
+| `data-boundary-hunter` | SQLi, SSRF, arbitrary file access, XXE, unsafe upload/import | 1 — Hunter |
+| `state-integrity-hunter` | Financial/workflow abuse, races, replay, high-impact CSRF/stored XSS | 1 — Hunter |
+| `trust-crypto-hunter` | Token forgery, signatures, keys, secrets, encryption, service trust | 1 — Hunter |
+
+### Coordination and support roles (12, not hunters)
+
+| Agent | Phase(s) | Role | Permission Tier |
 |---|---|---|---|
-| 0 | `docker-manager` | Docker Compose lifecycle, health checks, test account seeding | 5 — Docker/env manager |
-| 1 | `recon` | Entry points across HTTP and non-HTTP surfaces, tech stack, auth, contracts, diagrams | 4 — Recon |
-| 1.5 | `recon` | Prior-art review — existing reports, CVEs, prior fixes | 4 — Recon |
-| 1.6 | `docker-manager` | Repository security inventory — history secret scan + CI/build trust boundaries | 5 — Docker/env manager |
-| 2 | `taint-mapper` | Source/sink enumeration, first- and second-order taint, guards, authority, realism | 2 — Analyst |
-| 2.5 | `priority` | Hunter briefings, CVE correlation, patch-bypass analysis | 2 — Analyst |
-| 2.6 | `coverage-auditor` | Coverage gate, evidence-ledger seeding, independent entry-point comparison | 2 — Analyst |
-| 3a | `execution-hunter` | Command/code injection, SSTI, deserialization, executable writes | 1 — Hunter |
-| 3a | `access-control-hunter` | Auth bypass, IDOR, privilege escalation, tenant escape, account takeover | 1 — Hunter |
-| 3a | `data-boundary-hunter` | SQLi, SSRF, arbitrary file access, XXE, unsafe upload/import | 1 — Hunter |
-| 3a | `state-integrity-hunter` | Financial/workflow abuse, races, replay, high-impact CSRF/stored XSS | 1 — Hunter |
-| 3a | `trust-crypto-hunter` | Token forgery, signatures, keys, secrets, encryption, service trust | 1 — Hunter |
-| 3c | `severity-scrutineer` | Precision triage (negative-space review runs in 3.75) | 2 — Analyst |
-| 3.5 | `threat-modeller` | CORS, OAuth/OIDC, rate-limit, cross-service trust boundaries | 2 — Analyst |
-| 3.5 | `chain-exploiter` | Multi-step exploit chains and capability matching | 2 — Analyst |
-| 3.6 | `gap-closer` | Second-pass taint mapping, WEAK dismissal verification, exhaustive sink enumeration | 2 — Analyst |
-| 3.75 | `severity-scrutineer` | Negative-space precision, severity finalization | 2 — Analyst |
-| 4 | `poc-validator` | POC development, discovery experiments, mandatory POC-per-Critical, anti-POCs | 3 — PoC validator |
-| 5 | `advisory-writer` | High/Critical advisory, recall saturation summary, gap analysis | 2 — Analyst |
+| `orchestrator` | All | Primary driver: phase order, gates, dispatch, evidence reconciliation, reporting | 6 — Orchestrator |
+| `docker-manager` | 0, 1.6 | Docker Compose lifecycle, health checks, test accounts, repository security inventory | 5 — Docker/env manager |
+| `recon` | 1, 1.5 | Entry points across HTTP and non-HTTP surfaces, tech stack, auth, contracts, diagrams, prior art | 4 — Recon |
+| `taint-mapper` | 2 | Source/sink enumeration, first- and second-order taint, guards, authority, realism | 2 — Analyst |
+| `priority` | 2.5 | Hunter briefings, CVE correlation, patch-bypass analysis | 2 — Analyst |
+| `coverage-auditor` | 2.6 | Coverage gate, evidence-ledger seeding, independent entry-point comparison | 2 — Analyst |
+| `severity-scrutineer` | 3c, 3.75 | Precision triage and negative-space severity finalization | 2 — Analyst |
+| `threat-modeller` | 3.5 | CORS, OAuth/OIDC, rate-limit, cross-service trust boundaries | 2 — Analyst |
+| `chain-exploiter` | 3.5 | Multi-step exploit chains and capability matching | 2 — Analyst |
+| `gap-closer` | 3.6 | Second-pass taint mapping, WEAK dismissal verification, exhaustive sink enumeration | 2 — Analyst |
+| `poc-validator` | 4 | POC development, discovery experiments, mandatory POC-per-Critical, anti-POCs | 3 — PoC validator |
+| `advisory-writer` | 5 | High/Critical advisory, recall saturation summary, gap analysis | 2 — Analyst |
+
+That is **12 support roles** + **5 hunters** = 17 OpenCode agent files.
 
 ## Model selection
 
@@ -174,14 +185,14 @@ The orchestrator will dispatch agents phase by phase. Results accumulate in `TAR
 
 ```
 appsec-research-harness/
-├── agents/                                # 17 inlined agent stubs (YAML frontmatter + methodology body)
+├── agents/                                # 17 OpenCode agent stubs: 5 hunters + 12 support roles
 │   ├── appsec-research-advisory-writer.md
 │   ├── appsec-research-access-control-hunter.md
 │   ├── appsec-research-execution-hunter.md
 │   ├── ...
 │   ├── appsec-research-gap-closer.md      # Closes high-impact coverage gaps
 │   ├── appsec-research-orchestrator.md    # mode: primary — full Phase 0-5 methodology inlined
-│   └── ... (17 total)
+│   └── ... (5 hunters + 12 support roles)
 ├── shared/                                # Reference assets shared across agents
 │   ├── EVIDENCE-LEDGER.md                 # Coverage evidence-ledger contract (EV-* records)
 │   ├── LESSONS-LEARNED.md                 # Historical misses + methodological corrections
