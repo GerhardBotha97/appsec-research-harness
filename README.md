@@ -6,6 +6,75 @@ A **five-hunter** application security research harness for [opencode](https://o
 
 The harness implements **inference fuzzing with recursive prompting**: recall and precision are split across two modes, relevant hunters run up to four clean-context walks steered by distinct investigation questions, and precision adjudicates the noisy candidate pool. Passes stop on selected-question resolution and budget, not on a fixed novelty percentage, and sink-specific hunters are skipped only after inventory and evidence-backed review confirm their attack surface is empty.
 
+## Architecture
+
+### What the skill sets up
+
+The OpenCode skill defines the scope, roles, and evidence expected at each handoff. The review record pins a source revision so every role can cite the same version of the code. Agent definitions pair role instructions with their OpenCode configuration.
+
+### Which agent does what
+
+The orchestrator reconciles evidence from the specialists and owns the shared ledger. Recon and the Taint Mapper identify entry points and source paths. The Threat Modeller records trust boundaries, the Coverage Auditor tracks gaps, and the Severity Scrutineer records triage decisions. The Advisory Writer turns supported findings and review limitations into a report.
+
+```mermaid
+flowchart TD
+    accTitle: Six phases of the AppSec Research Harness
+    accDescr: Phases zero through two define scope, inventory entry points, and map source paths. Phases three and four record triage decisions and validation observations. Phase five reports supported findings and unresolved coverage limits.
+
+    subgraph PREP[Scope and mapping]
+        P0["0 · Environment setup<br/>Scope and source revision"]
+        P1["1 · Source inventory<br/>Entry points and assumptions"]
+        P2["2 · Data-flow mapping<br/>Source paths and trust boundaries"]
+        P0 --> P1 --> P2
+    end
+
+    subgraph REVIEW[Review and evidence]
+        P3["3 · Specialist review and triage<br/>Evidence references and decisions"]
+        P4["4 · Validation evidence<br/>Recorded conditions and outcomes"]
+        P3 --> P4
+    end
+
+    P2 --> P3
+    P4 -->|Supported evidence| P5["5 · Advisory writing<br/>Findings, remediation, and review limits"]
+    P4 -.-> G[Unresolved evidence]
+    G -.->|Coverage limits| P5
+
+    classDef prep fill:#e8efd9,stroke:#71845e,color:#263728,stroke-width:1.5px;
+    classDef review fill:#f5ebd5,stroke:#997749,color:#392b1c,stroke-width:1.5px;
+    classDef report fill:#254733,stroke:#254733,color:#ffffff,stroke-width:1.5px;
+    classDef open fill:#f7f7ef,stroke:#65756a,color:#344a3d,stroke-dasharray:4 3;
+    class P0,P1,P2 prep;
+    class P3,P4 review;
+    class P5 report;
+    class G open;
+    style PREP fill:#f5f8ee,stroke:#c5d1b8,color:#263728
+    style REVIEW fill:#fbf7ed,stroke:#dbcaac,color:#392b1c
+```
+
+### What the five hunters review
+
+Take a synthetic export feature with an HTTP endpoint and a background worker. Each specialist reviews a different property of that feature and returns evidence scoped to the path it reviewed.
+
+| Specialist | Property in the export example |
+|---|---|
+| Execution | The worker uses a fixed renderer with structured options. |
+| Access Control | The server checks organization ownership when a user requests or retrieves an export. |
+| Data Boundary | The database receives export filters as bound values. |
+| State Integrity | Duplicate completion notifications leave the job in the same state and publish one event. |
+| Trust and Crypto | The service verifies signed notifications with the expected key and audience. |
+
+### What the tool profile controls
+
+Each role has a permission profile that governs which tools OpenCode allows, blocks, or sends for approval. The role instructions describe what to review and what evidence to return. The profile sets the access available for that work.
+
+### What a handoff looks like on disk
+
+`coverage-claims.json` records the current status for each entry point, path variant, and security property. In the export example, source evidence for the HTTP ownership check supports that path alone. The worker keeps its own coverage entry. Each status can cite an `EV-*` record in the [evidence ledger](shared/EVIDENCE-LEDGER.md), which links back to the original artifact and records its provenance.
+
+### What the scripts and reviewers check
+
+The [offline review quality checks](shared/scripts/REVIEW-QUALITY.md) compare saved entry point inventories, verify coverage evidence references, and prepare blind samples of dismissed claims for a second reviewer. A checker can confirm that a reference resolves. A reviewer decides whether the cited source supports the claim.
+
 ## What it does
 
 The harness automates the full vulnerability research lifecycle:
